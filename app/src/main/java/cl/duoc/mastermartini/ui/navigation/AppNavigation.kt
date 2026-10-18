@@ -13,6 +13,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.lifecycle.viewmodel.compose.viewModel
+import cl.duoc.mastermartini.presentation.auth.AutenticacionViewModel
+import cl.duoc.mastermartini.presentation.auth.InicioSesionScreen
 import cl.duoc.mastermartini.presentation.contenido.BibliotecaContenidoScreen
 import cl.duoc.mastermartini.presentation.home.InicioScreen
 import cl.duoc.mastermartini.presentation.splash.SplashScreen
@@ -63,11 +66,23 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                 SplashScreen()
                 LaunchedEffect(Unit) {
                     delay(800)
-                    navController.navigate(Screen.Home.route) {
+                    navController.navigate(Screen.Login.route) {
                         popUpTo(Screen.Splash.route) { inclusive = true }
                         launchSingleTop = true
                     }
                 }
+            }
+            composable(Screen.Login.route) {
+                val autenticacion: AutenticacionViewModel = viewModel()
+                InicioSesionScreen(
+                    viewModel = autenticacion,
+                    onGuestLogin = {
+                        navController.navigate(Screen.Home.route) {
+                            popUpTo(Screen.Login.route) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                )
             }
             composable(Screen.Home.route) { InicioScreen() }
             composable(Screen.Cursos.route) { BibliotecaContenidoScreen(tipo = "CURSO") }
