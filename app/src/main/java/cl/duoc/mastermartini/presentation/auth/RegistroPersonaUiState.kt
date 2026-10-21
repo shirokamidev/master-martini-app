@@ -1,0 +1,32 @@
+package cl.duoc.mastermartini.presentation.auth
+
+data class RegistroPersonaUiState(
+    val nombre: String = "",
+    val segundoNombre: String = "",
+    val primerApellido: String = "",
+    val segundoApellido: String = "",
+    val errorPrimerApellido: String? = null,
+    val errorNombre: String? = null,
+    val correo: String = "",
+    val errorCorreo: String? = null,
+    val rut: String = "",
+    val errorRut: String? = null,
+    val clave: String = "",
+    val errorClave: String? = null,
+    val claveVisible: Boolean = false,
+    val confirmarClave: String = "",
+    val errorConfirmarClave: String? = null,
+    val confirmarClaveVisible: Boolean = false,
+    val telefono: String = "",
+    val errorTelefono: String? = null,
+    val comuna: String = "",
+    val errorComuna: String? = null,
+    val region: String = "",
+    val errorRegion: String? = null,
+    val aceptaTerminos: Boolean = false,
+    val errorTerminos: String? = null,
+    val intereses: Set<String> = setOf("Chocolatería", "Pastelería"),
+    val errorGeneral: String? = null,
+    val registroExitoso: Boolean = false,
+    val procesando: Boolean = false
+)
