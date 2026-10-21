@@ -132,7 +132,9 @@ fun InicioSesionScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
+        GaleriaGastronomica()
 
+        Spacer(modifier = Modifier.height(20.dp))
 
         Card(
             modifier = Modifier.fillMaxWidth(),
