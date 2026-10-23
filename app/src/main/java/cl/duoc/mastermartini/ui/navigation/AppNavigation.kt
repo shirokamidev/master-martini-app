@@ -16,6 +16,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cl.duoc.mastermartini.presentation.auth.AutenticacionViewModel
 import cl.duoc.mastermartini.presentation.auth.InicioSesionScreen
+import cl.duoc.mastermartini.presentation.auth.RegistroPersonaScreen
 import cl.duoc.mastermartini.presentation.contenido.BibliotecaContenidoScreen
 import cl.duoc.mastermartini.presentation.home.InicioScreen
 import cl.duoc.mastermartini.presentation.splash.SplashScreen
@@ -24,6 +25,7 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun AppNavigation(navController: NavHostController = rememberNavController()) {
+    val autenticacion: AutenticacionViewModel = viewModel()
     val entrada by navController.currentBackStackEntryAsState()
     val rutaActual = entrada?.destination?.route
     val rutasDisponibles = setOf(Screen.Home.route, Screen.Cursos.route, Screen.Videos.route)
@@ -73,7 +75,6 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                 }
             }
             composable(Screen.Login.route) {
-                val autenticacion: AutenticacionViewModel = viewModel()
                 InicioSesionScreen(
                     viewModel = autenticacion,
                     onGuestLogin = {
@@ -81,7 +82,16 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                             popUpTo(Screen.Login.route) { inclusive = true }
                             launchSingleTop = true
                         }
-                    }
+                    },
+                    onNavigateToRegistroPersona = { navController.navigate(Screen.RegistroPersona.route) }
+                )
+            }
+            composable(Screen.RegistroPersona.route) {
+                RegistroPersonaScreen(
+                    viewModel = autenticacion,
+                    onBackClick = { navController.popBackStack() },
+                    onNavigateToLogin = { navController.popBackStack(Screen.Login.route, false) },
+                    onRegistroSuccess = {}
                 )
             }
             composable(Screen.Home.route) { InicioScreen() }
