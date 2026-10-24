@@ -1,5 +1,6 @@
 package cl.duoc.mastermartini.presentation.auth
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import cl.duoc.mastermartini.ui.components.IconoEstadoCampo
 import cl.duoc.mastermartini.ui.components.RespuestaHapticaLocal
@@ -69,7 +71,8 @@ import cl.duoc.mastermartini.ui.utils.ajustarAlTeclado
 @Composable
 fun InicioSesionScreen(
     viewModel: AutenticacionViewModel,
-    onGuestLogin: () -> Unit
+    onGuestLogin: () -> Unit,
+    onNavigateToRegistroPersona: () -> Unit
 ) {
     val state by viewModel.loginState.collectAsState()
     val vibracion = RespuestaHapticaLocal.current
@@ -300,6 +303,24 @@ fun InicioSesionScreen(
         }
 
         Spacer(modifier = Modifier.height(24.dp))
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text("¿Nuevo en Master Martini?", color = TextoSecundario, textAlign = TextAlign.Center)
+            Text(
+                "Regístrate aquí",
+                fontWeight = FontWeight.Bold,
+                color = VerdePino,
+                textDecoration = TextDecoration.Underline,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.clickable(enabled = !state.procesando, onClick = onNavigateToRegistroPersona)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
 
         Text(
             text = "✓ LÍDERES EN MATERIAS PRIMAS GASTRONÓMICAS",
