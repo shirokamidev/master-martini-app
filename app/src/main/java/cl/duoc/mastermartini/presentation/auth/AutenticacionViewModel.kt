@@ -195,4 +195,119 @@ class AutenticacionViewModel : ViewModel() {
             it.copy(errorGeneral = "El registro todavía no está disponible en este dispositivo.", registroExitoso = false)
         }
     }
+
+    private val _registroEmpresaState = MutableStateFlow(RegistroEmpresaUiState())
+    val registroEmpresaState: StateFlow<RegistroEmpresaUiState> = _registroEmpresaState.asStateFlow()
+
+    fun onRazonSocialEmpresaChange(valor: String) {
+        _registroEmpresaState.update { it.copy(razonSocial = LimitesEntrada.texto(valor, 100), errorRazonSocial = null, errorGeneral = null) }
+    }
+
+    fun onRutEmpresaChange(valor: String) {
+        _registroEmpresaState.update { it.copy(rutEmpresa = LimitesEntrada.rut(valor), errorRutEmpresa = if (valor.isBlank()) null else validateRutUseCase(LimitesEntrada.rut(valor)).mensajeError, errorGeneral = null) }
+    }
+
+    fun onRubroEmpresaChange(valor: String) {
+        _registroEmpresaState.update { it.copy(rubro = valor) }
+    }
+
+    fun onCorreoComercialChange(valor: String) {
+        _registroEmpresaState.update { it.copy(correoComercial = LimitesEntrada.texto(valor, LimitesEntrada.MAXIMO_CORREO), errorCorreoComercial = if (valor.isBlank()) null else validateEmailUseCase(LimitesEntrada.texto(valor, LimitesEntrada.MAXIMO_CORREO)).mensajeError, errorGeneral = null) }
+    }
+
+    fun onClaveEmpresaChange(valor: String) {
+        _registroEmpresaState.update { it.copy(clave = LimitesEntrada.texto(valor, LimitesEntrada.MAXIMO_CLAVE), errorClave = if (valor.isBlank()) null else validatePasswordUseCase(LimitesEntrada.texto(valor, LimitesEntrada.MAXIMO_CLAVE)).mensajeError, errorGeneral = null) }
+    }
+
+    fun toggleClaveEmpresaVisible() {
+        _registroEmpresaState.update { it.copy(claveVisible = !it.claveVisible) }
+    }
+
+    fun onConfirmarClaveEmpresaChange(valor: String) {
+        _registroEmpresaState.update { it.copy(confirmarClave = LimitesEntrada.texto(valor, LimitesEntrada.MAXIMO_CLAVE), errorConfirmarClave = null, errorGeneral = null) }
+    }
+
+    fun toggleConfirmarClaveEmpresaVisible() {
+        _registroEmpresaState.update { it.copy(confirmarClaveVisible = !it.confirmarClaveVisible) }
+    }
+
+    fun onTelefonoEmpresaChange(valor: String) {
+        val telefono = LimitesEntrada.telefono(valor)
+        val errorTelefono = if (telefono.isBlank()) null else validatePhoneUseCase(telefono).mensajeError
+        _registroEmpresaState.update {
+            it.copy(telefono = telefono, errorTelefono = errorTelefono, errorGeneral = null)
+        }
+    }
+
+    fun onComunaEmpresaChange(valor: String) {
+        _registroEmpresaState.update { it.copy(comuna = valor, errorComuna = null, errorGeneral = null) }
+    }
+
+    fun onRegionEmpresaChange(valor: String) {
+        _registroEmpresaState.update { it.copy(region = valor, comuna = "", errorRegion = null, errorComuna = null, errorGeneral = null) }
+    }
+
+    fun onTerminosEmpresaChange(acepta: Boolean) {
+        _registroEmpresaState.update { it.copy(aceptaTerminos = acepta, errorTerminos = null) }
+    }
+
+    fun toggleInteresEmpresa(interes: String) {
+        _registroEmpresaState.update {
+            val actuales = it.intereses.toMutableSet()
+            if (actuales.contains(interes)) {
+                if (actuales.size > 1) actuales.remove(interes)
+            } else {
+                actuales.add(interes)
+            }
+            it.copy(intereses = actuales)
+        }
+    }
+
+    fun registrarEmpresa(onSuccess: () -> Unit) {
+        val state = _registroEmpresaState.value
+        if (state.procesando) return
+        val razonSocialError = when {
+            state.razonSocial.isBlank() -> "Ingresa la razón social de tu empresa."
+            state.razonSocial.length > 100 -> "La razón social no debe superar los 100 caracteres."
+            else -> null
+        }
+        val rutValidation = validateRutUseCase(state.rutEmpresa)
+        val emailValidation = validateEmailUseCase(state.correoComercial)
+        val phoneValidation = validatePhoneUseCase(state.telefono)
+        val passwordValidation = validatePasswordUseCase(state.clave)
+
+        val regionValida = state.region in cl.duoc.mastermartini.domain.model.UbicacionesLocales.regiones
+        val comunaValida = state.comuna in cl.duoc.mastermartini.domain.model.UbicacionesLocales.comunasSugeridas(state.region)
+
+        val confirmacionError = when {
+            state.confirmarClave.isBlank() -> "Debes confirmar tu contraseña"
+            state.clave != state.confirmarClave -> "Las contraseñas no coinciden"
+            else -> null
+        }
+
+        if (razonSocialError != null || !rutValidation.esValido || !emailValidation.esValido ||
+            !phoneValidation.exitoso || !passwordValidation.esValido || confirmacionError != null ||
+            !regionValida || !comunaValida || !state.aceptaTerminos
+        ) {
+            _registroEmpresaState.update {
+                it.copy(
+                    errorRazonSocial = razonSocialError,
+                    errorRutEmpresa = rutValidation.mensajeError,
+                    errorCorreoComercial = emailValidation.mensajeError,
+                    errorTelefono = phoneValidation.mensajeError,
+                    errorClave = passwordValidation.mensajeError,
+                    errorConfirmarClave = confirmacionError,
+                    errorRegion = if (!regionValida) "Selecciona una región válida." else null,
+                    errorComuna = if (!comunaValida) "Selecciona una comuna de la región indicada." else null,
+                    errorTerminos = if (state.aceptaTerminos) null else "Debes aceptar los términos para crear tu cuenta.",
+                    errorGeneral = cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES
+                )
+            }
+            return
+        }
+
+        _registroEmpresaState.update {
+            it.copy(errorGeneral = "El registro todavía no está disponible en este dispositivo.", registroExitoso = false)
+        }
+    }
 }

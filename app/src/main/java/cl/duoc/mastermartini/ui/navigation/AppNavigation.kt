@@ -17,6 +17,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import cl.duoc.mastermartini.presentation.auth.AutenticacionViewModel
 import cl.duoc.mastermartini.presentation.auth.InicioSesionScreen
 import cl.duoc.mastermartini.presentation.auth.RegistroPersonaScreen
+import cl.duoc.mastermartini.presentation.auth.RegistroEmpresaScreen
 import cl.duoc.mastermartini.presentation.contenido.BibliotecaContenidoScreen
 import cl.duoc.mastermartini.presentation.home.InicioScreen
 import cl.duoc.mastermartini.presentation.splash.SplashScreen
@@ -90,6 +91,16 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                 RegistroPersonaScreen(
                     viewModel = autenticacion,
                     onBackClick = { navController.popBackStack() },
+                    onNavigateToEmpresa = { navController.navigate(Screen.RegistroEmpresa.route) },
+                    onNavigateToLogin = { navController.popBackStack(Screen.Login.route, false) },
+                    onRegistroSuccess = {}
+                )
+            }
+            composable(Screen.RegistroEmpresa.route) {
+                RegistroEmpresaScreen(
+                    viewModel = autenticacion,
+                    onBackClick = { navController.popBackStack() },
+                    onNavigateToPersona = { navController.popBackStack(Screen.RegistroPersona.route, false) },
                     onNavigateToLogin = { navController.popBackStack(Screen.Login.route, false) },
                     onRegistroSuccess = {}
                 )
