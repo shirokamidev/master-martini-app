@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
@@ -94,6 +95,7 @@ import cl.duoc.mastermartini.ui.utils.ajustarAlTeclado
 fun RegistroPersonaScreen(
     viewModel: AutenticacionViewModel,
     onBackClick: () -> Unit,
+    onNavigateToEmpresa: () -> Unit,
     onNavigateToLogin: () -> Unit,
     onRegistroSuccess: () -> Unit
 ) {
@@ -269,7 +271,39 @@ fun RegistroPersonaScreen(
                     }
                 }
 
-
+                Card(
+                    modifier = Modifier
+                        .weight(1f).height(if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.18f) 198.dp else 151.dp)
+                        .clickable(enabled = !state.procesando) { onNavigateToEmpresa() },
+                    shape = RoundedCornerShape(cl.duoc.mastermartini.ui.design.foundations.Dimensiones.radioComun),
+                    colors = CardDefaults.cardColors(containerColor = CremaCampo),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, BordeLino)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Business,
+                            contentDescription = "Empresa",
+                            tint = TextoSecundario,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Empresa / Negocio",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = EscalaTexto.secundario,
+                            color = TextoPrincipal
+                        )
+                        Text(
+                            text = "Perfil comercial",
+                            fontSize = EscalaTexto.pequeno,
+                            color = TextoSecundario
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
