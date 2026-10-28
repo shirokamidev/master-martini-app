@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -26,7 +23,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import cl.duoc.mastermartini.ui.design.atoms.Button
-import cl.duoc.mastermartini.ui.design.atoms.OutlinedTextField
 import cl.duoc.mastermartini.ui.design.foundations.Dimensiones
 import cl.duoc.mastermartini.ui.theme.BordeLino
 import cl.duoc.mastermartini.ui.theme.CremaMarfil
@@ -70,14 +66,11 @@ fun SelectorLista(
                     lineHeight = EspaciadoLineasTexto.linea28,
                     fontWeight = FontWeight.Bold
                 )
-                OutlinedTextField(
-                    value = busqueda,
-                    onValueChange = { busqueda = it.take(100) },
-                    placeholder = { Text("Buscar ${titulo.lowercase()}") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = VerdePino) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    singleLine = true,
-                    shape = RoundedCornerShape(Dimensiones.radioTarjeta)
+                CampoBusquedaVoz(
+                    texto = busqueda,
+                    onTextoCambiado = { busqueda = it },
+                    pista = "Buscar ${titulo.lowercase()}",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 )
                 Column(
                     modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
