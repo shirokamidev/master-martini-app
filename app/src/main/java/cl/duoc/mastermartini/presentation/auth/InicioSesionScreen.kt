@@ -71,6 +71,7 @@ import cl.duoc.mastermartini.ui.utils.ajustarAlTeclado
 @Composable
 fun InicioSesionScreen(
     viewModel: AutenticacionViewModel,
+    onLoginSuccess: (String) -> Unit,
     onGuestLogin: () -> Unit,
     onNavigateToRegistroPersona: () -> Unit
 ) {
@@ -252,7 +253,7 @@ fun InicioSesionScreen(
                         keyboardActions = KeyboardActions(
                             onDone = {
                                 focusManager.clearFocus()
-                                viewModel.validarAcceso()
+                                viewModel.iniciarSesion(onLoginSuccess)
                             }
                         ),
                         shape = RoundedCornerShape(cl.duoc.mastermartini.ui.design.foundations.Dimensiones.radioComun),
@@ -272,7 +273,7 @@ fun InicioSesionScreen(
                     texto = "INICIAR SESIÓN",
                     onClick = {
                         focusManager.clearFocus()
-                        viewModel.validarAcceso()
+                        viewModel.iniciarSesion(onLoginSuccess)
                     },
                     procesando = state.procesando
                 )

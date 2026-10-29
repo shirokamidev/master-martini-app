@@ -8,6 +8,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.remember
+import cl.duoc.mastermartini.data.local.datastore.PreferenciasUsuario
+import cl.duoc.mastermartini.data.local.room.BaseDatosAplicacion
+import cl.duoc.mastermartini.data.local.room.InicializadorDatos
+import cl.duoc.mastermartini.presentation.auth.AutenticacionViewModelFactory
+import kotlinx.coroutines.flow.first
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -26,7 +33,12 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun AppNavigation(navController: NavHostController = rememberNavController()) {
-    val autenticacion: AutenticacionViewModel = viewModel()
+    val context = LocalContext.current.applicationContext
+    val database = remember(context) { BaseDatosAplicacion.obtener(context) }
+    val preferencias = remember(context) { PreferenciasUsuario(context) }
+    val autenticacion: AutenticacionViewModel = viewModel(
+        factory = AutenticacionViewModelFactory(context)
+    )
     val entrada by navController.currentBackStackEntryAsState()
     val rutaActual = entrada?.destination?.route
     val rutasDisponibles = setOf(Screen.Home.route, Screen.Cursos.route, Screen.Videos.route)
@@ -68,8 +80,17 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
             composable(Screen.Splash.route) {
                 SplashScreen()
                 LaunchedEffect(Unit) {
+                    InicializadorDatos.cargar(database, context)
                     delay(800)
-                    navController.navigate(Screen.Login.route) {
+                    val sesion = preferencias.sesionActivaId.first()
+                    val usuario = if (sesion > 0) database.usuarioDao().obtenerPorId(sesion) else null
+                    val destino = if (sesion == 0 || usuario != null) {
+                        Screen.Home.route
+                    } else {
+                        if (sesion > 0) preferencias.guardarSesionActivaId(-1)
+                        Screen.Login.route
+                    }
+                    navController.navigate(destino) {
                         popUpTo(Screen.Splash.route) { inclusive = true }
                         launchSingleTop = true
                     }
@@ -78,6 +99,12 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
             composable(Screen.Login.route) {
                 InicioSesionScreen(
                     viewModel = autenticacion,
+                    onLoginSuccess = {
+                        navController.navigate(Screen.Home.route) {
+                            popUpTo(Screen.Login.route) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    },
                     onGuestLogin = {
                         navController.navigate(Screen.Home.route) {
                             popUpTo(Screen.Login.route) { inclusive = true }
@@ -93,7 +120,12 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                     onBackClick = { navController.popBackStack() },
                     onNavigateToEmpresa = { navController.navigate(Screen.RegistroEmpresa.route) },
                     onNavigateToLogin = { navController.popBackStack(Screen.Login.route, false) },
-                    onRegistroSuccess = {}
+                    onRegistroSuccess = {
+                        navController.navigate(Screen.Home.route) {
+                            popUpTo(Screen.Login.route) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
                 )
             }
             composable(Screen.RegistroEmpresa.route) {
@@ -102,7 +134,12 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                     onBackClick = { navController.popBackStack() },
                     onNavigateToPersona = { navController.popBackStack(Screen.RegistroPersona.route, false) },
                     onNavigateToLogin = { navController.popBackStack(Screen.Login.route, false) },
-                    onRegistroSuccess = {}
+                    onRegistroSuccess = {
+                        navController.navigate(Screen.Home.route) {
+                            popUpTo(Screen.Login.route) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
                 )
             }
             composable(Screen.Home.route) { InicioScreen() }

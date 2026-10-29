@@ -1,66 +1,153 @@
 package cl.duoc.mastermartini.presentation.auth
 
 import androidx.lifecycle.ViewModel
-import cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES
+import androidx.lifecycle.viewModelScope
+import cl.duoc.mastermartini.data.local.datastore.PreferenciasUsuario
+import cl.duoc.mastermartini.data.local.room.entity.UsuarioEntity
+import cl.duoc.mastermartini.data.repository.UsuarioRepository
 import cl.duoc.mastermartini.domain.usecase.validation.LimitesEntrada
-import cl.duoc.mastermartini.domain.usecase.validation.ValidarRutUseCase
-import cl.duoc.mastermartini.domain.usecase.validation.ValidarTelefonoUseCase
 import cl.duoc.mastermartini.domain.usecase.validation.ValidarCorreoUseCase
 import cl.duoc.mastermartini.domain.usecase.validation.ValidarContrasenaUseCase
+import cl.duoc.mastermartini.domain.usecase.validation.ValidarTelefonoUseCase
+import cl.duoc.mastermartini.domain.usecase.validation.ValidarRutUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
-class AutenticacionViewModel : ViewModel() {
-    private val validarCorreo = ValidarCorreoUseCase()
-    private val validarClave = ValidarContrasenaUseCase()
-    private val validateRutUseCase = ValidarRutUseCase()
-    private val validateEmailUseCase = validarCorreo
-    private val validatePasswordUseCase = validarClave
-    private val validatePhoneUseCase = ValidarTelefonoUseCase()
 
+class AutenticacionViewModel(
+    private val usuarioRepository: UsuarioRepository,
+    private val userPreferences: PreferenciasUsuario,
+    private val validateRutUseCase: ValidarRutUseCase = ValidarRutUseCase(),
+    private val validateEmailUseCase: ValidarCorreoUseCase = ValidarCorreoUseCase(),
+    private val validatePasswordUseCase: ValidarContrasenaUseCase = ValidarContrasenaUseCase(),
+    private val validatePhoneUseCase: ValidarTelefonoUseCase = ValidarTelefonoUseCase()
+) : ViewModel() {
+
+    private var verificandoInicioSesion = false
     private val _loginState = MutableStateFlow(InicioSesionUiState())
     val loginState: StateFlow<InicioSesionUiState> = _loginState.asStateFlow()
 
+    private val _registroPersonaState = MutableStateFlow(RegistroPersonaUiState())
+    val registroPersonaState: StateFlow<RegistroPersonaUiState> = _registroPersonaState.asStateFlow()
+
+    private val _registroEmpresaState = MutableStateFlow(RegistroEmpresaUiState())
+    val registroEmpresaState: StateFlow<RegistroEmpresaUiState> = _registroEmpresaState.asStateFlow()
+
     fun onLoginCorreoChange(valor: String) {
-        val correo = LimitesEntrada.texto(valor, LimitesEntrada.MAXIMO_CORREO)
-        _loginState.update {
-            it.copy(correo = correo, errorCorreo = if (correo.isBlank()) null else validarCorreo(correo).mensajeError, errorGeneral = null)
-        }
+        _loginState.update { it.copy(correo = LimitesEntrada.texto(valor, LimitesEntrada.MAXIMO_CORREO), errorCorreo = if (valor.isBlank()) null else validateEmailUseCase(LimitesEntrada.texto(valor, LimitesEntrada.MAXIMO_CORREO)).mensajeError, errorGeneral = null) }
     }
 
     fun onLoginClaveChange(valor: String) {
-        val clave = LimitesEntrada.texto(valor, LimitesEntrada.MAXIMO_CLAVE)
-        _loginState.update { it.copy(clave = clave, errorClave = null, errorGeneral = null) }
+        _loginState.update { it.copy(clave = LimitesEntrada.texto(valor, LimitesEntrada.MAXIMO_CLAVE), errorClave = null, errorGeneral = null) }
     }
 
     fun toggleClaveVisible() {
         _loginState.update { it.copy(claveVisible = !it.claveVisible) }
     }
 
-    fun validarAcceso() {
-        val estado = _loginState.value
-        val correo = validarCorreo(estado.correo)
-        val clave = validarClave(estado.clave)
-        _loginState.update {
-            it.copy(
-                errorCorreo = correo.mensajeError,
-                errorClave = clave.mensajeError,
-                errorGeneral = if (!correo.esValido || !clave.esValido) MENSAJE_CAMPOS_PENDIENTES
-                else "El acceso con cuenta todavía no está disponible. Puedes continuar como invitado.",
-                loginExitoso = false
-            )
+    fun iniciarSesion(onSuccess: (String) -> Unit) {
+        val correo = _loginState.value.correo.trim()
+        val clave = _loginState.value.clave
+
+        val emailValidation = validateEmailUseCase(correo)
+        if (!emailValidation.esValido) {
+            _loginState.update {
+                it.copy(
+                    errorCorreo = emailValidation.mensajeError,
+                    errorGeneral = cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES
+                )
+            }
+            return
+        }
+
+        if (clave.isBlank()) {
+            _loginState.update {
+                it.copy(
+                    errorClave = "Ingresa tu contraseña para continuar.",
+                    errorGeneral = cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES
+                )
+            }
+            return
+        }
+
+        if (verificandoInicioSesion) return
+        verificandoInicioSesion = true
+        _loginState.update { it.copy(procesando = true) }
+        viewModelScope.launch {
+            try {
+            val limitador = userPreferences.limitadorAcceso
+            if (!limitador.puedeIntentar(correo)) {
+                _loginState.update { it.copy(errorGeneral = "Demasiados intentos. Vuelve a intentarlo en 10 minutos.") }
+                return@launch
+            }
+            val usuario = usuarioRepository.buscarPorEmail(correo)
+            if (usuario == null) {
+                limitador.fallo(correo)
+                _loginState.update {
+                    it.copy(
+                        errorCorreo = "Comprueba tus credenciales e inténtalo nuevamente.",
+                        errorGeneral = cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES
+                    )
+                }
+                return@launch
+            }
+
+            if (!usuarioRepository.verificarClave(usuario, clave)) {
+                limitador.fallo(correo)
+                _loginState.update {
+                    it.copy(
+                        errorClave = "Comprueba tus credenciales e inténtalo nuevamente.",
+                        errorGeneral = cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES
+                    )
+                }
+                return@launch
+            }
+
+            limitador.exito(correo)
+            usuarioRepository.activarSesion(usuario.id)
+            userPreferences.guardarSesionActivaId(usuario.id, usuario.tipoCuenta)
+            _loginState.update {
+                it.copy(
+                    loginExitoso = true,
+                    errorGeneral = null,
+                    errorCorreo = null,
+                    errorClave = null
+                )
+            }
+            onSuccess(usuario.tipoCuenta)
+            } finally {
+                verificandoInicioSesion = false
+                _loginState.update { it.copy(procesando = false) }
+            }
         }
     }
 
     fun iniciarSesionComoInvitado(onSuccess: () -> Unit) {
-        _loginState.value = InicioSesionUiState()
-        onSuccess()
+        viewModelScope.launch {
+            usuarioRepository.desactivarSesiones()
+            userPreferences.guardarSesionActivaId(0)
+            limpiarFormularios()
+            onSuccess()
+        }
     }
 
-    private val _registroPersonaState = MutableStateFlow(RegistroPersonaUiState())
-    val registroPersonaState: StateFlow<RegistroPersonaUiState> = _registroPersonaState.asStateFlow()
+    fun limpiarFormularios() {
+        _loginState.value = InicioSesionUiState()
+        _registroPersonaState.value = RegistroPersonaUiState()
+        _registroEmpresaState.value = RegistroEmpresaUiState()
+    }
+
+    fun cerrarSesion(onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            usuarioRepository.cerrarTodasLasSesiones()
+            userPreferences.guardarSesionActivaId(-1)
+            limpiarFormularios()
+            onSuccess()
+        }
+    }
 
     fun onNombrePersonaChange(valor: String) {
         _registroPersonaState.update { it.copy(nombre = LimitesEntrada.texto(valor, 80), errorNombre = null, errorGeneral = null) }
@@ -191,13 +278,61 @@ class AutenticacionViewModel : ViewModel() {
             return
         }
 
-        _registroPersonaState.update {
-            it.copy(errorGeneral = "El registro todavía no está disponible en este dispositivo.", registroExitoso = false)
+        _registroPersonaState.update { it.copy(procesando = true, errorGeneral = null) }
+        viewModelScope.launch {
+            try {
+
+            val usuarioExistente = usuarioRepository.buscarPorEmail(state.correo.trim())
+            if (usuarioExistente != null) {
+                _registroPersonaState.update {
+                    it.copy(
+                        errorCorreo = "Este correo ya está registrado. Inicia sesión.",
+                        errorGeneral = cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES
+                    )
+                }
+                return@launch
+            }
+
+            if (usuarioRepository.buscarPorRut(state.rut) != null) {
+                _registroPersonaState.update {
+                    it.copy(
+                        errorRut = "Este RUT ya pertenece a otra cuenta.",
+                        errorGeneral = cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES
+                    )
+                }
+                return@launch
+            }
+            usuarioRepository.desactivarSesiones()
+            val nuevaPersona = UsuarioEntity(
+                primerNombre = state.nombre.trim(),
+                segundoNombre = state.segundoNombre.trim(),
+                primerApellido = state.primerApellido.trim(),
+                segundoApellido = state.segundoApellido.trim(),
+                email = state.correo.trim(),
+                password = state.clave.trim(),
+                telefono = state.telefono.trim(),
+                comunaId = cl.duoc.mastermartini.domain.model.UbicacionesLocales.idComuna(state.comuna),
+                tipoCuenta = "PERSONA",
+                rutNumero = cl.duoc.mastermartini.domain.usecase.validation.RutChileno.cuerpo(state.rut).ifBlank { null },
+                rutDv = cl.duoc.mastermartini.domain.usecase.validation.RutChileno.dv(state.rut).ifBlank { null },
+                esSesionActiva = true
+            )
+            nuevaPersona.interesesContenido = state.intereses.joinToString(", ")
+            val idInsertado = usuarioRepository.guardarUsuario(nuevaPersona)
+            usuarioRepository.activarSesion(idInsertado.toInt())
+            userPreferences.guardarSesionActivaId(idInsertado.toInt(), "PERSONA")
+            _registroPersonaState.update { it.copy(registroExitoso = true, errorGeneral = null) }
+            onSuccess()
+            } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                throw cancelacion
+            } catch (error: Exception) {
+                android.util.Log.e("Autenticacion", "No se pudo registrar la cuenta", error)
+                _registroPersonaState.update { it.copy(errorGeneral = "No se pudo guardar la cuenta en este dispositivo. Inténtalo nuevamente.") }
+            } finally {
+                _registroPersonaState.update { it.copy(procesando = false) }
+            }
         }
     }
-
-    private val _registroEmpresaState = MutableStateFlow(RegistroEmpresaUiState())
-    val registroEmpresaState: StateFlow<RegistroEmpresaUiState> = _registroEmpresaState.asStateFlow()
 
     fun onRazonSocialEmpresaChange(valor: String) {
         _registroEmpresaState.update { it.copy(razonSocial = LimitesEntrada.texto(valor, 100), errorRazonSocial = null, errorGeneral = null) }
@@ -306,8 +441,57 @@ class AutenticacionViewModel : ViewModel() {
             return
         }
 
-        _registroEmpresaState.update {
-            it.copy(errorGeneral = "El registro todavía no está disponible en este dispositivo.", registroExitoso = false)
+        _registroEmpresaState.update { it.copy(procesando = true, errorGeneral = null) }
+        viewModelScope.launch {
+            try {
+
+            val usuarioExistente = usuarioRepository.buscarPorEmail(state.correoComercial.trim())
+            if (usuarioExistente != null) {
+                _registroEmpresaState.update {
+                    it.copy(
+                        errorCorreoComercial = "Este correo ya está registrado. Inicia sesión.",
+                        errorGeneral = cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES
+                    )
+                }
+                return@launch
+            }
+
+            if (usuarioRepository.buscarPorRut(state.rutEmpresa) != null) {
+                _registroEmpresaState.update {
+                    it.copy(
+                        errorRutEmpresa = "Este RUT ya está registrado.",
+                        errorGeneral = cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES
+                    )
+                }
+                return@launch
+            }
+            usuarioRepository.desactivarSesiones()
+            val nuevaEmpresa = UsuarioEntity(
+                email = state.correoComercial.trim(),
+                password = state.clave.trim(),
+                telefono = state.telefono.trim(),
+                comunaId = cl.duoc.mastermartini.domain.model.UbicacionesLocales.idComuna(state.comuna),
+                tipoCuenta = "EMPRESA",
+                razonSocial = state.razonSocial.trim(),
+                rutNumero = cl.duoc.mastermartini.domain.usecase.validation.RutChileno.cuerpo(state.rutEmpresa).ifBlank { null },
+                rutDv = cl.duoc.mastermartini.domain.usecase.validation.RutChileno.dv(state.rutEmpresa).ifBlank { null },
+                giroComercial = state.rubro,
+                esSesionActiva = true
+            )
+            nuevaEmpresa.interesesContenido = state.intereses.joinToString(", ")
+            val idInsertado = usuarioRepository.guardarUsuario(nuevaEmpresa)
+            usuarioRepository.activarSesion(idInsertado.toInt())
+            userPreferences.guardarSesionActivaId(idInsertado.toInt(), "EMPRESA")
+            _registroEmpresaState.update { it.copy(registroExitoso = true, errorGeneral = null) }
+            onSuccess()
+            } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                throw cancelacion
+            } catch (error: Exception) {
+                android.util.Log.e("Autenticacion", "No se pudo registrar la cuenta", error)
+                _registroEmpresaState.update { it.copy(errorGeneral = "No se pudo guardar la cuenta en este dispositivo. Inténtalo nuevamente.") }
+            } finally {
+                _registroEmpresaState.update { it.copy(procesando = false) }
+            }
         }
     }
 }
