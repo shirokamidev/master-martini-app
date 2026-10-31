@@ -25,7 +25,12 @@ import cl.duoc.mastermartini.presentation.auth.AutenticacionViewModel
 import cl.duoc.mastermartini.presentation.auth.InicioSesionScreen
 import cl.duoc.mastermartini.presentation.auth.RegistroPersonaScreen
 import cl.duoc.mastermartini.presentation.auth.RegistroEmpresaScreen
+import cl.duoc.mastermartini.presentation.catalogo.CatalogoScreen
+import cl.duoc.mastermartini.presentation.catalogo.DetalleProductoScreen
+import cl.duoc.mastermartini.presentation.contenido.DetalleContenidoScreen
 import cl.duoc.mastermartini.presentation.contenido.BibliotecaContenidoScreen
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import cl.duoc.mastermartini.presentation.home.InicioScreen
 import cl.duoc.mastermartini.presentation.splash.SplashScreen
 import cl.duoc.mastermartini.ui.theme.CremaMarfil
@@ -41,8 +46,8 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
     )
     val entrada by navController.currentBackStackEntryAsState()
     val rutaActual = entrada?.destination?.route
-    val rutasDisponibles = setOf(Screen.Home.route, Screen.Cursos.route, Screen.Videos.route)
-    val mostrarBarras = rutaActual in rutasDisponibles
+    val rutasDisponibles = setOf(Screen.Home.route, "catalogo", Screen.Cursos.route, Screen.Videos.route)
+    val mostrarBarras = rutaActual?.substringBefore("?") in rutasDisponibles
 
     Scaffold(
         modifier = Modifier.fillMaxSize().navigationBarsPadding(),
@@ -143,8 +148,45 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                 )
             }
             composable(Screen.Home.route) { InicioScreen() }
-            composable(Screen.Cursos.route) { BibliotecaContenidoScreen(tipo = "CURSO") }
-            composable(Screen.Videos.route) { BibliotecaContenidoScreen(tipo = "VIDEO") }
+            composable(
+                route = Screen.Catalogo.route,
+                arguments = listOf(navArgument("categoria") { 
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                 })
+            ) { entradaCatalogo ->
+                CatalogoScreen(
+                    categoriaInicial = entradaCatalogo.arguments?.getString("categoria"),
+                    onNavigateToDetalle = { navController.navigate(Screen.DetalleProducto.crearRuta(it)) },
+                    onNavigateToDondeComprar = null
+                )
+            }
+            composable(
+                route = Screen.DetalleProducto.route,
+                arguments = listOf(navArgument("productoId") { type = NavType.IntType })
+            ) { entradaProducto ->
+                DetalleProductoScreen(
+                    productoId = entradaProducto.arguments?.getInt("productoId") ?: 0,
+                    onBack = { navController.popBackStack() },
+                    onNavigateToRecetas = null
+                )
+            }
+            composable(Screen.Cursos.route) {
+                BibliotecaContenidoScreen(tipo = "CURSO", onAbrir = { navController.navigate(Screen.DetalleContenido.crearRuta(it)) })
+            }
+            composable(Screen.Videos.route) {
+                BibliotecaContenidoScreen(tipo = "VIDEO", onAbrir = { navController.navigate(Screen.DetalleContenido.crearRuta(it)) })
+            }
+            composable(
+                route = Screen.DetalleContenido.route,
+                arguments = listOf(navArgument("contenidoId") { type = NavType.IntType })
+            ) { entradaContenido ->
+                DetalleContenidoScreen(
+                    contenidoId = entradaContenido.arguments?.getInt("contenidoId") ?: 0,
+                    onVolver = { navController.popBackStack() }
+                )
+            }
         }
     }
 }
