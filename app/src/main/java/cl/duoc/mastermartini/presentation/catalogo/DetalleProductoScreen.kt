@@ -81,7 +81,7 @@ import cl.duoc.mastermartini.ui.utils.UtilidadesImagenProducto
 fun DetalleProductoScreen(
     productoId: Int,
     onBack: () -> Unit,
-    onNavigateToRecetas: ((String) -> Unit)?
+    onNavigateToRecetas: (String) -> Unit
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -366,7 +366,7 @@ fun DetalleProductoScreen(
                     TarjetaCurvaTemplado(productoSeleccionado)
                 }
 
-                if (onNavigateToRecetas != null) item {
+                item {
                     Button(
                         onClick = { onNavigateToRecetas(productoSeleccionado.linea) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = Dimensiones.altoBotonMinimo),
