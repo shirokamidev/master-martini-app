@@ -31,6 +31,8 @@ import cl.duoc.mastermartini.presentation.contenido.DetalleContenidoScreen
 import cl.duoc.mastermartini.presentation.contenido.BibliotecaContenidoScreen
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
+import cl.duoc.mastermartini.presentation.recetas.RecetasScreen
+import cl.duoc.mastermartini.presentation.recetas.DetalleRecetaScreen
 import cl.duoc.mastermartini.presentation.home.InicioScreen
 import cl.duoc.mastermartini.presentation.splash.SplashScreen
 import cl.duoc.mastermartini.ui.theme.CremaMarfil
@@ -46,7 +48,7 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
     )
     val entrada by navController.currentBackStackEntryAsState()
     val rutaActual = entrada?.destination?.route
-    val rutasDisponibles = setOf(Screen.Home.route, "catalogo", Screen.Cursos.route, Screen.Videos.route)
+    val rutasDisponibles = setOf(Screen.Home.route, "catalogo", Screen.Recetas.route, Screen.Cursos.route, Screen.Videos.route)
     val mostrarBarras = rutaActual?.substringBefore("?") in rutasDisponibles
 
     Scaffold(
@@ -169,7 +171,37 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                 DetalleProductoScreen(
                     productoId = entradaProducto.arguments?.getInt("productoId") ?: 0,
                     onBack = { navController.popBackStack() },
-                    onNavigateToRecetas = null
+                    onNavigateToRecetas = { linea ->
+                        val categoria = when {
+                            linea.contains("Chocolate", true) || linea.contains("Caravella", true) -> "Chocolatería"
+                            linea.contains("Gelato", true) || linea.contains("Helado", true) -> "Gelatería"
+                            linea.contains("Bollería", true) || linea.contains("Margarina", true) -> "Bollería & Hojaldre"
+                            linea.contains("Crema", true) || linea.contains("Pastelería", true) -> "Pastelería Fina"
+                            else -> "Todos"
+                        }
+                        navController.currentBackStackEntry?.savedStateHandle?.set("categoriaRecetasInicial", categoria)
+                        navController.navigate(Screen.Recetas.route)
+                    }
+                )
+            }
+            composable(Screen.Recetas.route) {
+                val categoriaInicial = navController.previousBackStackEntry?.savedStateHandle
+                    ?.get<String>("categoriaRecetasInicial") ?: "Todos"
+                RecetasScreen(
+                    categoriaInicial = categoriaInicial,
+                    onNavigateToCursos = { navController.navigate(Screen.Cursos.route) },
+                    onNavigateToVideos = { navController.navigate(Screen.Videos.route) },
+                    onNavigateToDetalleReceta = { navController.navigate(Screen.DetalleReceta.crearRuta(it)) }
+                )
+            }
+            composable(
+                route = Screen.DetalleReceta.route,
+                arguments = listOf(navArgument("recetaId") { type = NavType.IntType })
+            ) { entradaReceta ->
+                DetalleRecetaScreen(
+                    recetaId = entradaReceta.arguments?.getInt("recetaId") ?: 0,
+                    onBack = { navController.popBackStack() },
+                    onNavigateToProducto = { navController.navigate(Screen.DetalleProducto.crearRuta(it)) }
                 )
             }
             composable(Screen.Cursos.route) {
