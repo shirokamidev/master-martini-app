@@ -1,7 +1,7 @@
 package cl.duoc.mastermartini.presentation.auth
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -31,6 +32,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -51,6 +55,7 @@ import cl.duoc.mastermartini.ui.components.campoCumpleFormato
 import cl.duoc.mastermartini.ui.design.atoms.Button
 import cl.duoc.mastermartini.ui.design.atoms.IconButton
 import cl.duoc.mastermartini.ui.design.atoms.OutlinedTextField
+import cl.duoc.mastermartini.ui.design.atoms.TextButton
 import cl.duoc.mastermartini.ui.design.foundations.Dimensiones
 import cl.duoc.mastermartini.ui.theme.BordeLino
 import cl.duoc.mastermartini.ui.theme.CremaCampo
@@ -86,6 +91,15 @@ fun InicioSesionScreen(
 
     val focusManager = LocalFocusManager.current
     val scrollState = rememberScrollState()
+    var mostrarRecuperacion by remember { mutableStateOf(false) }
+    var solicitarRecuperacion by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (solicitarRecuperacion) {
+        androidx.activity.compose.BackHandler { solicitarRecuperacion = false }
+        cl.duoc.mastermartini.presentation.contacto.ContactoScreen(
+            onVolver = { solicitarRecuperacion = false }, recuperarClave = true
+        )
+        return
+    }
 
     Column(
         modifier = Modifier
@@ -138,7 +152,7 @@ fun InicioSesionScreen(
 
         GaleriaGastronomica()
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(24.dp))
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -278,6 +292,15 @@ fun InicioSesionScreen(
                     procesando = state.procesando
                 )
 
+                Text(
+                    "¿Olvidaste tu contraseña?",
+                    modifier = Modifier.fillMaxWidth().clickable(enabled = !state.procesando) { mostrarRecuperacion = true }
+                        .padding(vertical = 7.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    fontWeight = FontWeight.SemiBold,
+                    color = DoradoCaramelo
+                )
+
                 Button(
                     onClick = {
                         viewModel.iniciarSesionComoInvitado(onGuestLogin)
@@ -310,15 +333,12 @@ fun InicioSesionScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Text("¿Nuevo en Master Martini?", color = TextoSecundario, textAlign = TextAlign.Center)
-            Text(
-                "Regístrate aquí",
-                fontWeight = FontWeight.Bold,
-                color = VerdePino,
+            Text("¿Nuevo en Master Martini?", color = TextoSecundario,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text("Regístrate aquí", fontWeight = FontWeight.Bold, color = VerdePino,
                 textDecoration = TextDecoration.Underline,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.clickable(enabled = !state.procesando, onClick = onNavigateToRegistroPersona)
-            )
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.clickable(enabled = !state.procesando) { onNavigateToRegistroPersona() })
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -335,4 +355,23 @@ fun InicioSesionScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
     }
+    if (mostrarRecuperacion) {
+        AlertDialog(
+            properties = cl.duoc.mastermartini.ui.components.propiedadesDialogoAdaptable(),
+            modifier = cl.duoc.mastermartini.ui.components.anchoDialogoAdaptable(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+            ),
+            shape = RoundedCornerShape(cl.duoc.mastermartini.ui.design.foundations.Dimensiones.radioComun),
+            onDismissRequest = { mostrarRecuperacion = false },
+            title = { Text("Recuperación de contraseña") },
+            text = { Text("Envía una solicitud como invitado al administrador. Guarda el código para consultar la respuesta en este dispositivo. Por seguridad, no incluyas tu contraseña.") },
+            confirmButton = {
+                TextButton(onClick = { mostrarRecuperacion = false; solicitarRecuperacion = true }) {
+                    Text("Enviar solicitud", color = VerdePino)
+                }
+            },
+            containerColor = CremaMarfil
+        )
+    }
+
 }

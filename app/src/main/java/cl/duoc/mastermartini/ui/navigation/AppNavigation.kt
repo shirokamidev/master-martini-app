@@ -28,11 +28,13 @@ import cl.duoc.mastermartini.presentation.auth.RegistroEmpresaScreen
 import cl.duoc.mastermartini.presentation.catalogo.CatalogoScreen
 import cl.duoc.mastermartini.presentation.catalogo.DetalleProductoScreen
 import cl.duoc.mastermartini.presentation.contenido.DetalleContenidoScreen
-import cl.duoc.mastermartini.presentation.contenido.BibliotecaContenidoScreen
+import cl.duoc.mastermartini.presentation.cursos.CursosScreen
+import cl.duoc.mastermartini.presentation.videos.VideosScreen
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import cl.duoc.mastermartini.presentation.recetas.RecetasScreen
 import cl.duoc.mastermartini.presentation.recetas.DetalleRecetaScreen
+import cl.duoc.mastermartini.presentation.contacto.ContactoScreen
 import cl.duoc.mastermartini.presentation.home.InicioScreen
 import cl.duoc.mastermartini.presentation.splash.SplashScreen
 import cl.duoc.mastermartini.ui.theme.CremaMarfil
@@ -149,7 +151,19 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                     }
                 )
             }
-            composable(Screen.Home.route) { InicioScreen() }
+            composable(Screen.Home.route) {
+                InicioScreen(
+                    onNavigateToCatalogo = { navController.navigate(Screen.Catalogo.crearRuta(it)) },
+                    onNavigateToRecetas = { navController.navigate(Screen.Recetas.route) },
+                    onNavigateToCursos = { navController.navigate(Screen.Cursos.route) },
+                    onNavigateToVideos = { navController.navigate(Screen.Videos.route) },
+                    onNavigateToExplorar = {},
+                    onNavigateToDondeComprar = null,
+                    onNavigateToScanner = null,
+                    onNavigateToDetalleProducto = { navController.navigate(Screen.DetalleProducto.crearRuta(it)) },
+                    onNavigateToDetalleReceta = { navController.navigate(Screen.DetalleReceta.crearRuta(it)) }
+                )
+            }
             composable(
                 route = Screen.Catalogo.route,
                 arguments = listOf(navArgument("categoria") { 
@@ -184,6 +198,18 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                     }
                 )
             }
+            composable(
+                route = Screen.Contacto.route,
+                arguments = listOf(navArgument("consultaId") {
+                    type = NavType.IntType
+                    defaultValue = 0
+                })
+            ) { entradaContacto ->
+                ContactoScreen(
+                    onVolver = { navController.popBackStack() },
+                    consultaInicialId = entradaContacto.arguments?.getInt("consultaId")?.takeIf { it > 0 }
+                )
+            }
             composable(Screen.Recetas.route) {
                 val categoriaInicial = navController.previousBackStackEntry?.savedStateHandle
                     ?.get<String>("categoriaRecetasInicial") ?: "Todos"
@@ -205,10 +231,10 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                 )
             }
             composable(Screen.Cursos.route) {
-                BibliotecaContenidoScreen(tipo = "CURSO", onAbrir = { navController.navigate(Screen.DetalleContenido.crearRuta(it)) })
+                CursosScreen(onAbrir = { navController.navigate(Screen.DetalleContenido.crearRuta(it)) })
             }
             composable(Screen.Videos.route) {
-                BibliotecaContenidoScreen(tipo = "VIDEO", onAbrir = { navController.navigate(Screen.DetalleContenido.crearRuta(it)) })
+                VideosScreen(onAbrir = { navController.navigate(Screen.DetalleContenido.crearRuta(it)) })
             }
             composable(
                 route = Screen.DetalleContenido.route,
