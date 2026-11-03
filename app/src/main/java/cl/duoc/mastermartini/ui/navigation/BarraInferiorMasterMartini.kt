@@ -20,7 +20,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
+import cl.duoc.mastermartini.ui.design.foundations.Dimensiones
 import cl.duoc.mastermartini.ui.theme.CremaMarfil
 import cl.duoc.mastermartini.ui.theme.TextoSecundario
 import cl.duoc.mastermartini.ui.theme.VerdePino
@@ -32,11 +34,9 @@ fun BarraInferiorMasterMartini(
     navController: NavHostController,
     currentRoute: String?,
     compacto: Boolean = false,
-    esAdministrador: Boolean = false,
-    rutasDisponibles: Set<String>? = null
+    esAdministrador: Boolean = false
 ) {
     val destinos = destinosNavegacion(esAdministrador, incluirVideos = true)
-        .filter { rutasDisponibles == null || it.route.substringBefore("?") in rutasDisponibles }
     val anchoPantalla = LocalConfiguration.current.screenWidthDp
     val escalaFuente = LocalDensity.current.fontScale
     val mostrarEtiquetas = !compacto && escalaFuente < 1.15f && anchoPantalla >= 390
@@ -61,7 +61,7 @@ fun BarraInferiorMasterMartini(
                         .clickable {
                             if (currentRoute?.substringBefore("?") != rutaBase) {
                                 navController.navigate(rutaBase) {
-                                    popUpTo(Screen.Home.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
                                         saveState = true
                                     }
                                     launchSingleTop = true

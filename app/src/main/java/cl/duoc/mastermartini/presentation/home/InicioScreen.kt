@@ -64,8 +64,8 @@ fun InicioScreen(
     onNavigateToCursos: () -> Unit,
     onNavigateToVideos: () -> Unit,
     onNavigateToExplorar: () -> Unit,
-    onNavigateToDondeComprar: (() -> Unit)?,
-    onNavigateToScanner: (() -> Unit)?,
+    onNavigateToDondeComprar: () -> Unit,
+    onNavigateToScanner: () -> Unit,
     onNavigateToDetalleProducto: (Int) -> Unit,
     onNavigateToDetalleReceta: (Int) -> Unit
 ) {
@@ -138,7 +138,7 @@ fun InicioScreen(
         }
 
 
-        if (onNavigateToDondeComprar != null || onNavigateToScanner != null) item {
+        item {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "Herramientas de Taller",
@@ -159,7 +159,7 @@ fun InicioScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
 
-                    if (onNavigateToDondeComprar != null) TarjetaAccesoRapido(
+                    TarjetaAccesoRapido(
                         titulo = "Dónde comprar",
                         subtitulo = "Encuentra locales cerca de ti",
                         icono = Icons.Default.LocationOn,
@@ -168,7 +168,7 @@ fun InicioScreen(
                         onClick = onNavigateToDondeComprar
                     )
 
-                    if (onNavigateToScanner != null) TarjetaAccesoRapido(
+                    TarjetaAccesoRapido(
                         titulo = "Escanear producto",
                         subtitulo = "Consulta por código de barras",
                         icono = Icons.Default.QrCodeScanner,

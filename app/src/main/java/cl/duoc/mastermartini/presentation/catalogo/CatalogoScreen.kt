@@ -41,7 +41,7 @@ import cl.duoc.mastermartini.ui.theme.TextoSecundario
 fun CatalogoScreen(
     categoriaInicial: String? = null,
     onNavigateToDetalle: (Int) -> Unit,
-    onNavigateToDondeComprar: (() -> Unit)?
+    onNavigateToDondeComprar: () -> Unit
 ) {
     val context = LocalContext.current
     val escalaTexto = androidx.compose.ui.platform.LocalDensity.current.fontScale
@@ -189,7 +189,7 @@ fun CatalogoProductoCard(
     valoracion: Float = 4.5f,
     onClick: () -> Unit,
     onToggleFavorito: () -> Unit,
-    onDondeComprarClick: (() -> Unit)?,
+    onDondeComprarClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     cl.duoc.mastermartini.ui.design.organisms.TarjetaProducto(

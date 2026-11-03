@@ -12,7 +12,7 @@ import cl.duoc.mastermartini.ui.design.templates.PlantillaBiblioteca
 
 
 @Composable
-fun BibliotecaContenidoScreen(tipo: String, onAbrir: (Int) -> Unit = {}) {
+fun BibliotecaContenidoScreen(tipo: String, onAbrir: (Int) -> Unit) {
     val context = LocalContext.current.applicationContext
     val viewModel: ContenidoTecnicoViewModel = viewModel(factory = ContenidoTecnicoViewModelFactory(context))
     val contenidos by viewModel.contenidos.collectAsState(initial = emptyList())

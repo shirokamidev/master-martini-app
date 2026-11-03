@@ -51,7 +51,7 @@ fun TarjetaProducto(
     valoracion: Float,
     onClick: () -> Unit,
     onToggleFavorito: () -> Unit,
-    onDondeComprarClick: (() -> Unit)?,
+    onDondeComprarClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val escalaFuente = LocalDensity.current.fontScale
@@ -140,9 +140,7 @@ fun TarjetaProducto(
                             color = androidx.compose.ui.graphics.Color.White
                         )
                     }
-                    if (onDondeComprarClick != null) {
-                        BotonDondeComprar(onClick = onDondeComprarClick)
-                    }
+                    BotonDondeComprar(onClick = onDondeComprarClick)
             }
                 }
         )
