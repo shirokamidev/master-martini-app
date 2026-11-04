@@ -53,8 +53,7 @@ fun BarraSuperiorMasterMartini(
     onFavoritosClick: () -> Unit = {},
     onInicioClick: () -> Unit = {},
     onCerrarSesion: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-    mostrarAcciones: Boolean = true
+    modifier: Modifier = Modifier
 ) {
     Surface(
         color = CremaMarfil,
@@ -76,103 +75,101 @@ fun BarraSuperiorMasterMartini(
                 MasterMartiniHeaderLogo(compact = onCerrarSesion != null)
             }
 
-            if (mostrarAcciones) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(1.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+
+                IconButton(
+                    onClick = onSearchClick,
+                    modifier = Modifier.size(44.dp)
                 ) {
-
-                    IconButton(
-                        onClick = onSearchClick,
-                        modifier = Modifier.size(44.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = "Buscar",
-                            tint = TextoPrincipal,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onMapClick,
-                        modifier = Modifier.size(44.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Map,
-                            contentDescription = "Ver mapa de puntos de venta",
-                            tint = TextoPrincipal,
-                            modifier = Modifier.size(23.dp)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onScannerClick,
-                        modifier = Modifier.size(44.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.QrCodeScanner,
-                            contentDescription = "Escanear producto",
-                            tint = TextoPrincipal,
-                            modifier = Modifier.size(23.dp)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onFavoritosClick,
-                        modifier = Modifier.size(44.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.FavoriteBorder,
-                            contentDescription = "Mis favoritos",
-                            tint = TextoPrincipal,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier.size(44.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        IconButton(
-                            onClick = onNotificationsClick,
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Notifications,
-                                contentDescription = "Notificaciones",
-                                tint = TextoPrincipal,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-
-                        if (hayNotificacionesNuevas) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = (-8).dp, y = 8.dp)
-                                    .clip(CircleShape)
-                                    .background(DoradoCaramelo)
-                                    .border(1.dp, CremaMarfil, CircleShape)
-                            )
-                        }
-                    }
-                    if (onCerrarSesion != null) {
-                        IconButton(
-                            onClick = onCerrarSesion,
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                                contentDescription = "Cerrar sesión",
-                                tint = ErrorRojo,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
-
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Buscar",
+                        tint = TextoPrincipal,
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
+
+                IconButton(
+                    onClick = onMapClick,
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Map,
+                        contentDescription = "Ver mapa de puntos de venta",
+                        tint = TextoPrincipal,
+                        modifier = Modifier.size(23.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = onScannerClick,
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.QrCodeScanner,
+                        contentDescription = "Escanear producto",
+                        tint = TextoPrincipal,
+                        modifier = Modifier.size(23.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = onFavoritosClick,
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.FavoriteBorder,
+                        contentDescription = "Mis favoritos",
+                        tint = TextoPrincipal,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier.size(44.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    IconButton(
+                        onClick = onNotificationsClick,
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Notifications,
+                            contentDescription = "Notificaciones",
+                            tint = TextoPrincipal,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+
+                    if (hayNotificacionesNuevas) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .align(Alignment.TopEnd)
+                                .offset(x = (-8).dp, y = 8.dp)
+                                .clip(CircleShape)
+                                .background(DoradoCaramelo)
+                                .border(1.dp, CremaMarfil, CircleShape)
+                        )
+                    }
+                }
+                if (onCerrarSesion != null) {
+                    IconButton(
+                        onClick = onCerrarSesion,
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                            contentDescription = "Cerrar sesión",
+                            tint = ErrorRojo,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+
             }
         }
     }

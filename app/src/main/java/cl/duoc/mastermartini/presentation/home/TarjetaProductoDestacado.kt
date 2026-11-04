@@ -16,7 +16,7 @@ fun TarjetaProductoDestacado(
     esFavorito: Boolean = false,
     onCardClick: () -> Unit,
     onToggleFavorito: () -> Unit,
-    onDondeComprarClick: (() -> Unit)?,
+    onDondeComprarClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     cl.duoc.mastermartini.ui.design.organisms.TarjetaProducto(

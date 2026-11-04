@@ -4,6 +4,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.runtime.Composable
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import cl.duoc.mastermartini.ui.theme.CremaMarfil
 
@@ -12,11 +13,9 @@ import cl.duoc.mastermartini.ui.theme.CremaMarfil
 internal fun BarraNavegacionMasterMartini(
     navController: NavHostController,
     currentRoute: String?,
-    esAdministrador: Boolean,
-    rutasDisponibles: Set<String>? = null
+    esAdministrador: Boolean
 ) {
     val destinos = destinosNavegacion(esAdministrador, incluirVideos = false)
-        .filter { rutasDisponibles == null || it.route.substringBefore("?") in rutasDisponibles }
     NavigationRail(containerColor = CremaMarfil) {
         destinos.forEach { destino ->
             val rutaBase = destino.route.substringBefore("?")
@@ -25,7 +24,7 @@ internal fun BarraNavegacionMasterMartini(
                 onClick = {
                     if (currentRoute?.substringBefore("?") != rutaBase) {
                         navController.navigate(rutaBase) {
-                            popUpTo(Screen.Home.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
                                 saveState = true
                             }
                             launchSingleTop = true

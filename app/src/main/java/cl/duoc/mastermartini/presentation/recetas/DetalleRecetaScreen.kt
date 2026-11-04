@@ -101,7 +101,7 @@ fun DetalleRecetaScreen(
     recetaId: Int,
     onBack: () -> Unit,
     onNavigateToProducto: ((Int) -> Unit)? = null,
-    onNavigateToDondeComprar: (() -> Unit)? = null
+    onNavigateToDondeComprar: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -486,7 +486,7 @@ fun DetalleRecetaScreen(
                     }
                 }
 
-                if (onNavigateToDondeComprar != null) item {
+                item {
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
