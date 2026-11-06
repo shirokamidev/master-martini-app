@@ -12,5 +12,6 @@
 
     <modules>
         <module>ms-registry</module>
+        <module>ms-gateway</module>
     </modules>
 </project>
