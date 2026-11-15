@@ -15,6 +15,7 @@
         <module>ms-accesos</module>
         <module>ms-usuarios</module>
         <module>ms-catalogo</module>
+        <module>ms-recetas</module>
         <module>ms-gateway</module>
     </modules>
 </project>
