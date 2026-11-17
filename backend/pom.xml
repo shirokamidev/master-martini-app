@@ -17,6 +17,7 @@
         <module>ms-catalogo</module>
         <module>ms-recetas</module>
         <module>ms-contenidos</module>
+        <module>ms-ubicaciones</module>
         <module>ms-gateway</module>
     </modules>
 </project>
