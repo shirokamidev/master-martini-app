@@ -19,6 +19,7 @@
         <module>ms-contenidos</module>
         <module>ms-ubicaciones</module>
         <module>ms-comunicaciones</module>
+        <module>ms-archivos</module>
         <module>ms-gateway</module>
     </modules>
 </project>
