@@ -16,10 +16,15 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0.0"
-
+        manifestPlaceholders["permitirHttp"] = "false"
+        val direccionApi = providers.gradleProperty("MARTINI_API_URL").orElse("http://10.0.2.2:8080/").get().trim().trimEnd('/') + "/"
+        buildConfigField("String", "MARTINI_API_URL", "\"$direccionApi\"")
     }
 
     buildTypes {
+        debug {
+            manifestPlaceholders["permitirHttp"] = "true"
+        }
         release {
             optimization {
                 enable = false
@@ -32,7 +37,13 @@ android {
     }
     buildFeatures {
         compose = true
-        buildConfig = false
+        buildConfig = true
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
     }
 }
 
@@ -49,6 +60,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
+    implementation("androidx.concurrent:concurrent-futures:1.2.0")
+    implementation("androidx.concurrent:concurrent-futures-ktx:1.2.0")
     implementation(libs.androidx.lifecycle.runtime.ktx)
 
     implementation("androidx.navigation:navigation-compose:2.8.0")
@@ -81,4 +94,20 @@ tasks.register<Copy>("apkMasterMartiniChile") {
     from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
     into(layout.buildDirectory.dir("outputs/apk/master-martini-chile"))
     rename { "Master Martini Chile.apk" }
+}
+
+dependencies {
+    implementation("com.squareup.retrofit2:retrofit:3.0.0")
+    implementation("com.squareup.retrofit2:converter-gson:3.0.0")
+    testImplementation("org.junit.jupiter:junit-jupiter-api:5.12.2")
+    testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:5.12.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    testImplementation("io.mockk:mockk:1.14.5")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("io.kotest:kotest-runner-junit5:6.0.4")
+    testImplementation("io.kotest:kotest-assertions-core:6.0.4")
+}
+
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    useJUnitPlatform()
 }
