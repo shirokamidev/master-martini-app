@@ -4,6 +4,10 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import cl.duoc.mastermartini.data.local.room.dao.IdentificadorRemotoDao
+import cl.duoc.mastermartini.data.local.room.entity.IdentificadorRemotoEntity
 import cl.duoc.mastermartini.data.local.room.dao.CategoriaContenidoDao
 import cl.duoc.mastermartini.data.local.room.dao.CategoriaProductoDao
 import cl.duoc.mastermartini.data.local.room.dao.CategoriaRecetaDao
@@ -89,13 +93,15 @@ import cl.duoc.mastermartini.data.local.room.entity.ValoracionProductoEntity
         CategoriaContenidoEntity::class,
         ValoracionProductoEntity::class,
         ValoracionRecetaEntity::class,
-        ValoracionContenidoTecnicoEntity::class
+        ValoracionContenidoTecnicoEntity::class,
+        IdentificadorRemotoEntity::class
     ],
-    version = 1,
+    version = 3,
     exportSchema = false
 )
 abstract class BaseDatosAplicacion : RoomDatabase() {
 
+    abstract fun identificadorRemotoDao(): IdentificadorRemotoDao
     abstract fun rolesDao(): RolDao
     abstract fun interesesDao(): InteresDao
     abstract fun ubicacionesDao(): UbicacionesDao
@@ -118,6 +124,19 @@ abstract class BaseDatosAplicacion : RoomDatabase() {
     abstract fun categoriaContenidoDao(): CategoriaContenidoDao
 
     companion object {
+        private val MIGRACION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS identificador_remoto (recurso TEXT NOT NULL, idRemoto TEXT NOT NULL, idLocal INTEGER NOT NULL, PRIMARY KEY(recurso, idRemoto))")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_identificador_remoto_recurso_idLocal ON identificador_remoto (recurso, idLocal)")
+            }
+        }
+
+        private val MIGRACION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE usuario ADD COLUMN activa INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
         @Volatile
         private var INSTANCE: BaseDatosAplicacion? = null
 
@@ -128,6 +147,7 @@ abstract class BaseDatosAplicacion : RoomDatabase() {
                     BaseDatosAplicacion::class.java,
                     "master_martini"
                 )
+                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3)
                     .addCallback(CallbackBaseDatos(context.applicationContext))
                     .build()
                 INSTANCE = instance
