@@ -34,7 +34,8 @@ data class UsuarioEntity(
     val rutDv: String? = null,
     val giroComercial: String? = null,
     val esSesionActiva: Boolean = false,
-    @ColumnInfo(defaultValue = "''") val tamanoNegocio: String = ""
+    @ColumnInfo(defaultValue = "''") val tamanoNegocio: String = "",
+    @ColumnInfo(defaultValue = "1") val activa: Boolean = true
 ) {
     @Ignore
     var interesesContenido: String = ""

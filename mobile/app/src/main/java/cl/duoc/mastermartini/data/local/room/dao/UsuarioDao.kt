@@ -31,6 +31,12 @@ interface UsuarioDao {
     @Query("UPDATE usuario SET esSesionActiva = 0")
     suspend fun desactivarSesiones(): Int
 
+    @androidx.room.Transaction
+    suspend fun activarSesionUnica(usuarioId: Int): Int {
+        desactivarSesiones()
+        return activarSesion(usuarioId)
+    }
+
     @Query("UPDATE usuario SET esSesionActiva = 0")
     suspend fun cerrarTodasLasSesiones(): Int
 
@@ -91,6 +97,9 @@ interface UsuarioDao {
         anonimizarContenidos(id)
         eliminar(id)
     }
+
+    @Query("UPDATE usuario SET activa = :activa WHERE id = :id")
+    suspend fun marcarActiva(id: Int, activa: Boolean)
 
     @Query("DELETE FROM usuario WHERE id = :id")
     suspend fun eliminar(id: Int)
