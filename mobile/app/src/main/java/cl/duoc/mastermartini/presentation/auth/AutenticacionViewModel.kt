@@ -73,51 +73,51 @@ class AutenticacionViewModel(
             return
         }
 
-        if (verificandoInicioSesion) return
+        if (verificandoInicioSesion) {
+            return
+        }
         verificandoInicioSesion = true
         _loginState.update { it.copy(procesando = true) }
         viewModelScope.launch {
             try {
-            val limitador = userPreferences.limitadorAcceso
-            if (!limitador.puedeIntentar(correo)) {
-                _loginState.update { it.copy(errorGeneral = "Demasiados intentos. Vuelve a intentarlo en 10 minutos.") }
-                return@launch
-            }
-            val usuario = usuarioRepository.buscarPorEmail(correo)
-            if (usuario == null) {
-                limitador.fallo(correo)
+                val limitador = userPreferences.limitadorAcceso
+                if (!limitador.puedeIntentar(correo)) {
+                    _loginState.update { it.copy(errorGeneral = "Demasiados intentos. Vuelve a intentarlo en 10 minutos.") }
+                    return@launch
+                }
+                val usuario = usuarioRepository.iniciarSesion(correo, clave)
+                if (usuario == null) {
+                    limitador.fallo(correo)
+                    _loginState.update {
+                        it.copy(
+                            errorCorreo = null,
+                            errorGeneral = "No pudimos verificar tus credenciales. Si olvidaste tu contraseña, envía una solicitud como invitado."
+                        )
+                    }
+                    return@launch
+                }
+
+                limitador.exito(correo)
+                usuarioRepository.activarSesion(usuario.id)
+                userPreferences.guardarSesionActivaId(usuario.id, usuario.tipoCuenta)
                 _loginState.update {
                     it.copy(
-                        errorCorreo = "Comprueba tus credenciales e inténtalo nuevamente.",
-                        errorGeneral = cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES
+                        loginExitoso = true,
+                        errorGeneral = null,
+                        errorCorreo = null,
+                        errorClave = null
                     )
                 }
-                return@launch
-            }
-
-            if (!usuarioRepository.verificarClave(usuario, clave)) {
-                limitador.fallo(correo)
-                _loginState.update {
-                    it.copy(
-                        errorClave = "Comprueba tus credenciales e inténtalo nuevamente.",
-                        errorGeneral = cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES
-                    )
-                }
-                return@launch
-            }
-
-            limitador.exito(correo)
-            usuarioRepository.activarSesion(usuario.id)
-            userPreferences.guardarSesionActivaId(usuario.id, usuario.tipoCuenta)
-            _loginState.update {
-                it.copy(
-                    loginExitoso = true,
-                    errorGeneral = null,
-                    errorCorreo = null,
-                    errorClave = null
-                )
-            }
-            onSuccess(usuario.tipoCuenta)
+                onSuccess(usuario.tipoCuenta)
+            } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                throw cancelacion
+            } catch (error: cl.duoc.mastermartini.data.remote.ErrorServicio) {
+                _loginState.update { it.copy(errorGeneral = error.mensajeUsuario) }
+            } catch (error: java.io.IOException) {
+                _loginState.update { it.copy(errorGeneral = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo completar el inicio de sesión.")) }
+            } catch (error: Exception) {
+                cl.duoc.mastermartini.data.remote.MensajesServicio.registrar("Error al preparar la sesión: ${error.javaClass.simpleName}")
+                _loginState.update { it.copy(errorGeneral = "No se pudo preparar la sesión. Inténtalo nuevamente.") }
             } finally {
                 verificandoInicioSesion = false
                 _loginState.update { it.copy(procesando = false) }
@@ -281,53 +281,58 @@ class AutenticacionViewModel(
         _registroPersonaState.update { it.copy(procesando = true, errorGeneral = null) }
         viewModelScope.launch {
             try {
-
-            val usuarioExistente = usuarioRepository.buscarPorEmail(state.correo.trim())
-            if (usuarioExistente != null) {
-                _registroPersonaState.update {
-                    it.copy(
-                        errorCorreo = "Este correo ya está registrado. Inicia sesión.",
-                        errorGeneral = cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES
-                    )
+                val usuarioExistente = usuarioRepository.buscarPorEmail(state.correo.trim())
+                if (usuarioExistente != null) {
+                    _registroPersonaState.update {
+                        it.copy(
+                            errorCorreo = "Este correo ya está registrado. Inicia sesión.",
+                            errorGeneral = cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES
+                        )
+                    }
+                    return@launch
                 }
-                return@launch
-            }
 
-            if (usuarioRepository.buscarPorRut(state.rut) != null) {
-                _registroPersonaState.update {
-                    it.copy(
-                        errorRut = "Este RUT ya pertenece a otra cuenta.",
-                        errorGeneral = cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES
-                    )
+                if (usuarioRepository.buscarPorRut(state.rut) != null) {
+                    _registroPersonaState.update {
+                        it.copy(
+                            errorRut = "Este RUT ya pertenece a otra cuenta.",
+                            errorGeneral = cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES
+                        )
+                    }
+                    return@launch
                 }
-                return@launch
-            }
-            usuarioRepository.desactivarSesiones()
-            val nuevaPersona = UsuarioEntity(
-                primerNombre = state.nombre.trim(),
-                segundoNombre = state.segundoNombre.trim(),
-                primerApellido = state.primerApellido.trim(),
-                segundoApellido = state.segundoApellido.trim(),
-                email = state.correo.trim(),
-                password = state.clave.trim(),
-                telefono = state.telefono.trim(),
-                comunaId = cl.duoc.mastermartini.domain.model.UbicacionesLocales.idComuna(state.comuna),
-                tipoCuenta = "PERSONA",
-                rutNumero = cl.duoc.mastermartini.domain.usecase.validation.RutChileno.cuerpo(state.rut).ifBlank { null },
-                rutDv = cl.duoc.mastermartini.domain.usecase.validation.RutChileno.dv(state.rut).ifBlank { null },
-                esSesionActiva = true
-            )
-            nuevaPersona.interesesContenido = state.intereses.joinToString(", ")
-            val idInsertado = usuarioRepository.guardarUsuario(nuevaPersona)
-            usuarioRepository.activarSesion(idInsertado.toInt())
-            userPreferences.guardarSesionActivaId(idInsertado.toInt(), "PERSONA")
-            _registroPersonaState.update { it.copy(registroExitoso = true, errorGeneral = null) }
-            onSuccess()
+                usuarioRepository.desactivarSesiones()
+                val nuevaPersona = UsuarioEntity(
+                    primerNombre = state.nombre.trim(),
+                    segundoNombre = state.segundoNombre.trim(),
+                    primerApellido = state.primerApellido.trim(),
+                    segundoApellido = state.segundoApellido.trim(),
+                    email = state.correo.trim(),
+                    password = state.clave.trim(),
+                    telefono = state.telefono.trim(),
+                    comunaId = cl.duoc.mastermartini.domain.model.UbicacionesLocales.idComuna(state.comuna),
+                    tipoCuenta = "PERSONA",
+                    rutNumero = cl.duoc.mastermartini.domain.usecase.validation.RutChileno.cuerpo(state.rut).ifBlank { null },
+                    rutDv = cl.duoc.mastermartini.domain.usecase.validation.RutChileno.dv(state.rut).ifBlank { null },
+                    esSesionActiva = true
+                )
+                nuevaPersona.interesesContenido = state.intereses.joinToString(", ")
+                val idInsertado = try {
+                    usuarioRepository.registrarUsuario(nuevaPersona)
+                } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                    throw cancelacion
+                } catch (error: Exception) {
+                    _registroPersonaState.update { it.copy(errorGeneral = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo registrar la cuenta.")) }
+                    return@launch
+                }
+                usuarioRepository.activarSesion(idInsertado.toInt())
+                userPreferences.guardarSesionActivaId(idInsertado.toInt(), "PERSONA")
+                _registroPersonaState.update { it.copy(registroExitoso = true, errorGeneral = null) }
+                onSuccess()
             } catch (cancelacion: kotlinx.coroutines.CancellationException) {
                 throw cancelacion
             } catch (error: Exception) {
-                android.util.Log.e("Autenticacion", "No se pudo registrar la cuenta", error)
-                _registroPersonaState.update { it.copy(errorGeneral = "No se pudo guardar la cuenta en este dispositivo. Inténtalo nuevamente.") }
+                _registroPersonaState.update { it.copy(errorGeneral = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo completar el registro.")) }
             } finally {
                 _registroPersonaState.update { it.copy(procesando = false) }
             }
@@ -444,51 +449,56 @@ class AutenticacionViewModel(
         _registroEmpresaState.update { it.copy(procesando = true, errorGeneral = null) }
         viewModelScope.launch {
             try {
-
-            val usuarioExistente = usuarioRepository.buscarPorEmail(state.correoComercial.trim())
-            if (usuarioExistente != null) {
-                _registroEmpresaState.update {
-                    it.copy(
-                        errorCorreoComercial = "Este correo ya está registrado. Inicia sesión.",
-                        errorGeneral = cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES
-                    )
+                val usuarioExistente = usuarioRepository.buscarPorEmail(state.correoComercial.trim())
+                if (usuarioExistente != null) {
+                    _registroEmpresaState.update {
+                        it.copy(
+                            errorCorreoComercial = "Este correo ya está registrado. Inicia sesión.",
+                            errorGeneral = cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES
+                        )
+                    }
+                    return@launch
                 }
-                return@launch
-            }
 
-            if (usuarioRepository.buscarPorRut(state.rutEmpresa) != null) {
-                _registroEmpresaState.update {
-                    it.copy(
-                        errorRutEmpresa = "Este RUT ya está registrado.",
-                        errorGeneral = cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES
-                    )
+                if (usuarioRepository.buscarPorRut(state.rutEmpresa) != null) {
+                    _registroEmpresaState.update {
+                        it.copy(
+                            errorRutEmpresa = "Este RUT ya está registrado.",
+                            errorGeneral = cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES
+                        )
+                    }
+                    return@launch
                 }
-                return@launch
-            }
-            usuarioRepository.desactivarSesiones()
-            val nuevaEmpresa = UsuarioEntity(
-                email = state.correoComercial.trim(),
-                password = state.clave.trim(),
-                telefono = state.telefono.trim(),
-                comunaId = cl.duoc.mastermartini.domain.model.UbicacionesLocales.idComuna(state.comuna),
-                tipoCuenta = "EMPRESA",
-                razonSocial = state.razonSocial.trim(),
-                rutNumero = cl.duoc.mastermartini.domain.usecase.validation.RutChileno.cuerpo(state.rutEmpresa).ifBlank { null },
-                rutDv = cl.duoc.mastermartini.domain.usecase.validation.RutChileno.dv(state.rutEmpresa).ifBlank { null },
-                giroComercial = state.rubro,
-                esSesionActiva = true
-            )
-            nuevaEmpresa.interesesContenido = state.intereses.joinToString(", ")
-            val idInsertado = usuarioRepository.guardarUsuario(nuevaEmpresa)
-            usuarioRepository.activarSesion(idInsertado.toInt())
-            userPreferences.guardarSesionActivaId(idInsertado.toInt(), "EMPRESA")
-            _registroEmpresaState.update { it.copy(registroExitoso = true, errorGeneral = null) }
-            onSuccess()
+                usuarioRepository.desactivarSesiones()
+                val nuevaEmpresa = UsuarioEntity(
+                    email = state.correoComercial.trim(),
+                    password = state.clave.trim(),
+                    telefono = state.telefono.trim(),
+                    comunaId = cl.duoc.mastermartini.domain.model.UbicacionesLocales.idComuna(state.comuna),
+                    tipoCuenta = "EMPRESA",
+                    razonSocial = state.razonSocial.trim(),
+                    rutNumero = cl.duoc.mastermartini.domain.usecase.validation.RutChileno.cuerpo(state.rutEmpresa).ifBlank { null },
+                    rutDv = cl.duoc.mastermartini.domain.usecase.validation.RutChileno.dv(state.rutEmpresa).ifBlank { null },
+                    giroComercial = state.rubro,
+                    esSesionActiva = true
+                )
+                nuevaEmpresa.interesesContenido = state.intereses.joinToString(", ")
+                val idInsertado = try {
+                    usuarioRepository.registrarUsuario(nuevaEmpresa)
+                } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                    throw cancelacion
+                } catch (error: Exception) {
+                    _registroEmpresaState.update { it.copy(errorGeneral = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo registrar la cuenta.")) }
+                    return@launch
+                }
+                usuarioRepository.activarSesion(idInsertado.toInt())
+                userPreferences.guardarSesionActivaId(idInsertado.toInt(), "EMPRESA")
+                _registroEmpresaState.update { it.copy(registroExitoso = true, errorGeneral = null) }
+                onSuccess()
             } catch (cancelacion: kotlinx.coroutines.CancellationException) {
                 throw cancelacion
             } catch (error: Exception) {
-                android.util.Log.e("Autenticacion", "No se pudo registrar la cuenta", error)
-                _registroEmpresaState.update { it.copy(errorGeneral = "No se pudo guardar la cuenta en este dispositivo. Inténtalo nuevamente.") }
+                _registroEmpresaState.update { it.copy(errorGeneral = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo completar el registro.")) }
             } finally {
                 _registroEmpresaState.update { it.copy(procesando = false) }
             }

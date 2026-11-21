@@ -60,6 +60,9 @@ class PreferenciasUsuario(private val context: Context) {
 
     suspend fun guardarSesionActivaId(id: Int, tipoCuenta: String? = null) {
         val interna = id > 0 && cl.duoc.mastermartini.domain.model.PermisosCuenta.tienePanel(tipoCuenta)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            TokenSesion.guardar(context, if (id > 0) cl.duoc.mastermartini.data.remote.RetrofitInstance.token else null)
+        }
         dataStore.edit { preferences ->
             preferences[KEY_SESION_ACTIVA_ID] = id
             preferences[KEY_SESION_INTERNA] = interna

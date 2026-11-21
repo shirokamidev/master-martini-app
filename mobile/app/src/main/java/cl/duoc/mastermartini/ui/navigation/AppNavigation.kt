@@ -164,6 +164,16 @@ fun AppNavigation(
 
     LaunchedEffect(sesionActivaId, usuarioActivo?.id) {
         val sesion = sesionActivaId ?: return@LaunchedEffect
+        val token = cl.duoc.mastermartini.data.remote.RetrofitInstance.token
+        if (sesion > 0 && (token.isNullOrBlank() || !cl.duoc.mastermartini.data.local.datastore.TokenSesion.vigente(token))) {
+            contenidoViewModel.cerrarSesion {
+                navController.navigate(Screen.Login.route) {
+                    popUpTo(navController.graph.findStartDestination().id) { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
+            return@LaunchedEffect
+        }
         if (sesion > 0 && usuarioActivo?.id != sesion) {
             if (!contenidoViewModel.activarSesion(sesion)) {
                 contenidoViewModel.cerrarSesion {
@@ -247,10 +257,13 @@ fun AppNavigation(
     val cierreActual by rememberUpdatedState(cerrarSesionVencida)
     DisposableEffect(lifecycleOwner, preferenciasSesion) {
         val observer = LifecycleEventObserver { _, evento ->
-            if (evento == Lifecycle.Event.ON_RESUME && idEnPantalla != null && idEnPantalla!! > 0 &&
-                cl.duoc.mastermartini.domain.model.PermisosCuenta.tienePanel(rolEnPantalla)) {
+            if (evento == Lifecycle.Event.ON_RESUME && (idEnPantalla ?: 0) > 0) {
                 alcanceSesion.launch {
-                    if (preferenciasSesion.cerrarSesionSiVencio()) cierreActual()
+                    val token = cl.duoc.mastermartini.data.remote.RetrofitInstance.token
+                    if (token.isNullOrBlank() || !cl.duoc.mastermartini.data.local.datastore.TokenSesion.vigente(token) ||
+                        (cl.duoc.mastermartini.domain.model.PermisosCuenta.tienePanel(rolEnPantalla) && preferenciasSesion.cerrarSesionSiVencio())) {
+                        cierreActual()
+                    }
                 }
             }
         }
