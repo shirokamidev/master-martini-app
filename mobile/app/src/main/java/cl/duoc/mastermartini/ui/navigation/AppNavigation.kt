@@ -120,12 +120,20 @@ fun AppNavigation(
     )
 
     val contenidoViewModel: ContenidoViewModel = viewModel(factory = ContenidoViewModelFactory(context.applicationContext))
+    val errorRemoto by contenidoViewModel.errorRemoto.collectAsState()
+    LaunchedEffect(errorRemoto) {
+        if (errorRemoto.isNotBlank()) {
+            android.widget.Toast.makeText(context, errorRemoto, android.widget.Toast.LENGTH_LONG).show()
+            contenidoViewModel.limpiarErrorRemoto()
+        }
+    }
     val usuarioActivo by contenidoViewModel.usuarioActual.collectAsState(initial = null)
     val usuarioId = usuarioActivo?.id ?: 0
     val esAdministrador = cl.duoc.mastermartini.domain.model.PermisosCuenta.tienePanel(usuarioActivo?.tipoCuenta)
 
     val baseDatos = remember(context) { cl.duoc.mastermartini.data.local.room.BaseDatosAplicacion.obtener(context.applicationContext) }
     val sincronizacionCatalogo = remember(baseDatos) { cl.duoc.mastermartini.data.repository.SincronizacionCatalogo(baseDatos) }
+    val actividadRemota = remember(baseDatos) { cl.duoc.mastermartini.data.repository.ActividadRemota(baseDatos) }
     val fontScale by contenidoViewModel.escalaFuente(usuarioId).collectAsState(initial = 1.0f)
     val altoContrasteInvitado by remember(contenidoViewModel) {
         contenidoViewModel.altoContraste(0)
@@ -356,6 +364,7 @@ fun AppNavigation(
             sincronizacionCatalogo.sincronizar()
             catalogoSincronizado = true
             if (usuarioId > 0 && !cl.duoc.mastermartini.data.remote.RetrofitInstance.token.isNullOrBlank()) {
+                actividadRemota.sincronizar(usuarioId)
                 val repositorioUsuario = cl.duoc.mastermartini.data.repository.UsuarioRepository(baseDatos.usuarioDao(), baseDatos.interesesDao())
                 repositorioUsuario.sincronizarIntereses(usuarioId)
                 preferenciasSesion.guardarFotoPerfil(usuarioId, repositorioUsuario.obtenerFotoPerfil(usuarioId))

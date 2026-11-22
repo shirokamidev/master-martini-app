@@ -53,6 +53,12 @@ interface ValoracionContenidoDao {
         }
     }
 
+    @Query("DELETE FROM valoracion_receta WHERE usuarioId = :usuarioId")
+    suspend fun quitarRecetasPorUsuario(usuarioId: Int)
+
+    @Query("DELETE FROM valoracion_contenido_tecnico WHERE usuarioId = :usuarioId")
+    suspend fun quitarContenidosPorUsuario(usuarioId: Int)
+
     @Query("DELETE FROM valoracion_receta WHERE recetaId = :contenidoId AND usuarioId = :usuarioId")
     suspend fun quitarReceta(contenidoId: Int, usuarioId: Int)
 
