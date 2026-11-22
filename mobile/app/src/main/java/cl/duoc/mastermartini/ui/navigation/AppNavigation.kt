@@ -10,6 +10,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -122,6 +124,8 @@ fun AppNavigation(
     val usuarioId = usuarioActivo?.id ?: 0
     val esAdministrador = cl.duoc.mastermartini.domain.model.PermisosCuenta.tienePanel(usuarioActivo?.tipoCuenta)
 
+    val baseDatos = remember(context) { cl.duoc.mastermartini.data.local.room.BaseDatosAplicacion.obtener(context.applicationContext) }
+    val sincronizacionCatalogo = remember(baseDatos) { cl.duoc.mastermartini.data.repository.SincronizacionCatalogo(baseDatos) }
     val fontScale by contenidoViewModel.escalaFuente(usuarioId).collectAsState(initial = 1.0f)
     val altoContrasteInvitado by remember(contenidoViewModel) {
         contenidoViewModel.altoContraste(0)
@@ -141,10 +145,12 @@ fun AppNavigation(
     val contrasteVisible = EstadoContraste.activado.value
     val gestionViewModel: GestionViewModel = viewModel(factory = GestionViewModelFactory(context.applicationContext))
     val avisos by remember(usuarioId) { gestionViewModel.notificaciones(usuarioId) }.collectAsState(initial = emptyList())
+
     val avisosNovedades by contenidoViewModel.notificationNews(usuarioId).collectAsState(initial = true)
     val avisosIntereses by contenidoViewModel.notificationInterests(usuarioId).collectAsState(initial = true)
     val avisosVisibles = if (usuarioId > 0) avisos.filter { aviso ->
         when (aviso.tipo) {
+            cl.duoc.mastermartini.data.notification.TipoNotificacion.FAVORITOS -> false
             cl.duoc.mastermartini.data.notification.TipoNotificacion.INTERESES -> avisosIntereses
             cl.duoc.mastermartini.data.notification.TipoNotificacion.RESPUESTA -> true
             else -> avisosNovedades
@@ -176,6 +182,7 @@ fun AppNavigation(
         }
         if (sesion > 0 && usuarioActivo?.id != sesion) {
             if (!contenidoViewModel.activarSesion(sesion)) {
+                cl.duoc.mastermartini.data.remote.MensajesServicio.registrar("No se encontró el perfil local de la sesión guardada.")
                 contenidoViewModel.cerrarSesion {
                     EstadoContraste.activado.value = altoContrasteInvitado
                     authViewModel.limpiarFormularios()
@@ -201,12 +208,6 @@ fun AppNavigation(
     val repartidorNotificaciones = remember(context) {
         cl.duoc.mastermartini.data.notification.DespachadorNotificacionesPendientes(context.applicationContext)
     }
-    LaunchedEffect(sesionActivaId, usuarioId, permisoNotificacionesRevisado) {
-        val cuenta = sesionActivaId
-        if (cuenta != null && cuenta > 0 && cuenta == usuarioId) {
-            repartidorNotificaciones.deliverForSession(cuenta)
-        }
-    }
 
     val preferenciasSesion = remember(context) { cl.duoc.mastermartini.data.local.datastore.PreferenciasUsuario(context.applicationContext) }
     val alcanceSesion = rememberCoroutineScope()
@@ -219,19 +220,20 @@ fun AppNavigation(
             alcanceSesion.launch { preferenciasSesion.registrarActividadSesion() }
         }
     }
+    val actividadActual by rememberUpdatedState(registrarActividad)
     val monitorActividad = Modifier
         .pointerInput(sesionActivaId) {
             awaitPointerEventScope {
                 while (true) {
                     val evento = awaitPointerEvent(PointerEventPass.Initial)
                     if (evento.changes.any { it.changedToDownIgnoreConsumed() }) {
-                        registrarActividad()
+                        actividadActual()
                     }
                 }
             }
         }
         .onPreviewKeyEvent {
-            registrarActividad()
+            actividadActual()
             false
         }
     LaunchedEffect(sesionActivaId, usuarioActivo?.id, usuarioActivo?.tipoCuenta) {
@@ -272,7 +274,7 @@ fun AppNavigation(
     }
     LaunchedEffect(sesionActivaId, esAdministrador) {
         val identificadorSesion = sesionActivaId
-        if (identificadorSesion == -1 && preferenciasSesion.cerrarSesionSiVencio()) {
+        if (identificadorSesion == -1 && usuarioId > 0) {
             cerrarSesionVencida()
         }
         if (identificadorSesion != null && identificadorSesion > 0 && esAdministrador) {
@@ -298,10 +300,34 @@ fun AppNavigation(
     val admiteActualizacion = listOf(
         "home", "catalogo", "recetas", "cursos", "videos", "explorar",
         "donde_comprar", "favoritos", "gestion", "perfil",
-        "contacto", "detalle_producto", "detalle_receta", "detalle_contenido"
+        "contacto", "detalle_producto", "detalle_receta", "detalle_contenido", "scanner"
     ).any { ruta -> currentRoute?.startsWith(ruta) == true }
+    var errorSincronizacion by remember { mutableStateOf<String?>(null) }
+    var cargandoRemoto by remember { mutableStateOf(false) }
+    var catalogoSincronizado by rememberSaveable { mutableStateOf(false) }
     var actualizando by remember { mutableStateOf(false) }
+    var solicitudActualizacion by remember { mutableIntStateOf(0) }
+    val solicitarActualizacion: () -> Unit = {
+        if (!cargandoRemoto && !actualizando) {
+            actualizando = true
+            solicitudActualizacion += 1
+        }
+    }
+    val reintentoActual by rememberUpdatedState(solicitarActualizacion)
+    var appActiva by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     var revisionContenido by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observador = LifecycleEventObserver { _, evento ->
+            if (evento == Lifecycle.Event.ON_RESUME) {
+                appActiva = true
+                if (errorSincronizacion != null) reintentoActual()
+            } else if (evento == Lifecycle.Event.ON_PAUSE) {
+                appActiva = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observador)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observador) }
+    }
     var seccionGestionParaCarga by remember { mutableStateOf("") }
     var mostrarPantallaCarga by remember(currentRoute, seccionGestionParaCarga) {
         mutableStateOf(currentRoute != null && currentRoute != Screen.Splash.route &&
@@ -318,15 +344,37 @@ fun AppNavigation(
         }
     }
 
-    LaunchedEffect(actualizando) {
-        if (actualizando) {
-            cl.duoc.mastermartini.data.local.room.BaseDatosAplicacion.obtener(context)
-                .invalidationTracker.refreshAsync()
-            authViewModel.limpiarFormularios()
-            gestionViewModel.limpiarMensaje()
-            revisionContenido += 1
-            delay(500)
+    LaunchedEffect(usuarioId, currentRoute, solicitudActualizacion) {
+        if (!admiteActualizacion && currentRoute != null && currentRoute != Screen.Splash.route) {
             actualizando = false
+            return@LaunchedEffect
+        }
+        cargandoRemoto = true
+        if (!actualizando) errorSincronizacion = null
+        try {
+            cl.duoc.mastermartini.data.local.room.InicializadorDatos.cargar(baseDatos, context.applicationContext)
+            sincronizacionCatalogo.sincronizar()
+            catalogoSincronizado = true
+            if (usuarioId > 0 && !cl.duoc.mastermartini.data.remote.RetrofitInstance.token.isNullOrBlank()) {
+                val repositorioUsuario = cl.duoc.mastermartini.data.repository.UsuarioRepository(baseDatos.usuarioDao(), baseDatos.interesesDao())
+                repositorioUsuario.sincronizarIntereses(usuarioId)
+                preferenciasSesion.guardarFotoPerfil(usuarioId, repositorioUsuario.obtenerFotoPerfil(usuarioId))
+                preferenciasSesion.sincronizarAvisos(usuarioId)
+            }
+            errorSincronizacion = null
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            errorSincronizacion = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo sincronizar con el servidor.")
+        } finally {
+            cargandoRemoto = false
+            actualizando = false
+        }
+    }
+
+    LaunchedEffect(sesionActivaId, usuarioId, permisoNotificacionesRevisado) {
+        if (usuarioId > 0 && sesionActivaId == usuarioId) {
+            repartidorNotificaciones.deliverForSession(usuarioId)
         }
     }
 
@@ -426,14 +474,15 @@ fun AppNavigation(
             }
         ) { innerPadding ->
             androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            val pantallaCargando = (mostrarPantallaCarga || actualizando) && currentRoute?.startsWith("gestion") != true
+            val pantallaCargando = !catalogoSincronizado && admiteActualizacion && cargandoRemoto && !actualizando || (mostrarPantallaCarga && currentRoute?.startsWith("gestion") != true && currentRoute?.startsWith("perfil") != true && currentRoute?.startsWith("contacto") != true)
+            val pantallaError = admiteActualizacion && !catalogoSincronizado && errorSincronizacion != null && (!cargandoRemoto || actualizando) && currentRoute?.startsWith("gestion") != true && currentRoute?.startsWith("perfil") != true && currentRoute?.startsWith("contacto") != true
             cl.duoc.mastermartini.ui.components.RecargaContenido(
                 refrescando = actualizando,
                 habilitado = admiteActualizacion && !pantallaCargando && currentRoute?.startsWith("gestion") != true,
-                onActualizar = { actualizando = true },
+                onActualizar = solicitarActualizacion,
                 modifier = Modifier.fillMaxSize()
             ) {
-            Row(modifier = Modifier.fillMaxSize().alpha(if (pantallaCargando) 0f else 1f)) {
+            Row(modifier = Modifier.fillMaxSize().alpha(if (pantallaCargando || pantallaError) 0f else 1f)) {
 
                 androidx.compose.runtime.key(revisionContenido) {
                 NavHost(
@@ -865,17 +914,39 @@ fun AppNavigation(
                 }
         }
         }
-        if (pantallaCargando) {
+        if (pantallaError) {
+            Surface(modifier = Modifier.fillMaxSize().clickable { }, color = CremaMarfil) {
+                Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                    cl.duoc.mastermartini.ui.components.AvisoConexion(
+                        mensaje = errorSincronizacion.orEmpty(),
+                        procesando = actualizando,
+                        onReintentar = solicitarActualizacion
+                    )
+                }
+            }
+        } else if ((!cargandoRemoto || actualizando) && errorSincronizacion != null && admiteActualizacion &&
+            currentRoute?.startsWith("gestion") != true && currentRoute?.startsWith("contacto") != true &&
+            currentRoute?.startsWith("perfil") != true) {
+            Surface(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(), color = CremaMarfil) {
+                cl.duoc.mastermartini.ui.components.AvisoConexion(
+                    mensaje = errorSincronizacion.orEmpty(),
+                    procesando = actualizando,
+                    onReintentar = solicitarActualizacion,
+                    modifier = Modifier.padding(16.dp),
+                    informacionPrevia = true
+                )
+            }
+        } else if (pantallaCargando) {
             cl.duoc.mastermartini.ui.components.PantallaCarga(
                 modifier = Modifier.fillMaxSize(),
-                onDismiss = { mostrarPantallaCarga = false; actualizando = false }
+                onDismiss = { mostrarPantallaCarga = false }
             )
         }
         }
         }
     }
 
-    if (mostrarDialogoBusqueda) {
+    if (mostrarDialogoBusqueda && errorSincronizacion == null) {
         var terminoBusqueda by remember { mutableStateOf("") }
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { mostrarDialogoBusqueda = false },
@@ -912,7 +983,13 @@ fun AppNavigation(
         GuestLoginRequiredDialog(
             onLogin = {
                 mostrarDialogoIngreso = false
-                navController.navigate(Screen.Login.route)
+                contenidoViewModel.cerrarSesion {
+                    authViewModel.limpiarFormularios()
+                    navController.navigate(Screen.Login.route) {
+                        popUpTo(navController.graph.findStartDestination().id) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
             },
             onDismiss = { mostrarDialogoIngreso = false },
             reason = motivoDialogoIngreso
@@ -927,6 +1004,7 @@ fun AppNavigation(
                 val destino = aviso.rutaDestino.ifBlank {
                     when (aviso.tipo) {
                         cl.duoc.mastermartini.data.notification.TipoNotificacion.RESPUESTA -> if (esAdministrador) Screen.Gestion.crearRuta("Consultas") else Screen.Contacto.crearRuta()
+                        cl.duoc.mastermartini.data.notification.TipoNotificacion.FAVORITOS -> Screen.Favoritos.crearRuta(0)
                         cl.duoc.mastermartini.data.notification.TipoNotificacion.INTERESES -> Screen.Explorar.crearRuta()
                         else -> Screen.Home.route
                     }
