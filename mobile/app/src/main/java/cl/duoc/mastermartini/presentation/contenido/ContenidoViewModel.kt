@@ -25,8 +25,28 @@ class ContenidoViewModel(
     private val preferencias: PreferenciasUsuario,
     private val gestionRepository: GestionRepository,
     private val valoracionProductoDao: ValoracionProductoDao,
-    private val valoracionContenidoDao: ValoracionContenidoDao
+    private val valoracionContenidoDao: ValoracionContenidoDao,
+    private val actividadRemota: cl.duoc.mastermartini.data.repository.ActividadRemota? = null
 ) : ViewModel() {
+    private val _errorRemoto = kotlinx.coroutines.flow.MutableStateFlow("")
+    val errorRemoto: kotlinx.coroutines.flow.StateFlow<String> = _errorRemoto
+
+    fun limpiarErrorRemoto() {
+        _errorRemoto.value = ""
+    }
+
+    private suspend fun ejecutarOperacionRemota(operacion: suspend () -> Unit): Boolean {
+        return try {
+            operacion()
+            true
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            _errorRemoto.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo completar la operación.")
+            false
+        }
+    }
+
     val usuarioActual = usuarioRepository.obtenerUsuario()
     val productos = productoRepository.obtenerTodos()
     val valoracionesProductos = valoracionProductoDao.observarTodas()
@@ -37,23 +57,51 @@ class ContenidoViewModel(
         if (tipo == "VIDEO" && puntuacion !in listOf(-1, 1)) return
         if (tipo != "VIDEO" && (tipo !in listOf("RECETA", "CURSO") || puntuacion !in 1..5)) return
         viewModelScope.launch {
-            valoracionContenidoDao.guardar(ValoracionContenidoEntity(tipo = tipo, contenidoId = contenidoId, usuarioId = usuarioId, puntuacion = puntuacion))
+            ejecutarOperacionRemota {
+                if (actividadRemota != null) {
+                    actividadRemota.valoracion(usuarioId, tipo, contenidoId, puntuacion)
+                } else {
+                    valoracionContenidoDao.guardar(ValoracionContenidoEntity(tipo = tipo, contenidoId = contenidoId, usuarioId = usuarioId, puntuacion = puntuacion))
+                }
+            }
         }
     }
 
     fun quitarValoracionContenido(tipo: String, contenidoId: Int, usuarioId: Int) {
-        viewModelScope.launch { valoracionContenidoDao.quitar(tipo, contenidoId, usuarioId) }
+        viewModelScope.launch {
+            ejecutarOperacionRemota {
+                if (actividadRemota != null) {
+                    actividadRemota.valoracion(usuarioId, tipo, contenidoId, null)
+                } else {
+                    valoracionContenidoDao.quitar(tipo, contenidoId, usuarioId)
+                }
+            }
+        }
     }
 
     fun guardarValoracionProducto(usuarioId: Int, productoId: Int, puntuacion: Int) {
         if (productoId <= 0 || usuarioId <= 0 || puntuacion !in 1..5) return
         viewModelScope.launch {
-            valoracionProductoDao.guardar(ValoracionProductoEntity(productoId = productoId, usuarioId = usuarioId, puntuacion = puntuacion))
+            ejecutarOperacionRemota {
+                if (actividadRemota != null) {
+                    actividadRemota.valoracion(usuarioId, "PRODUCTO", productoId, puntuacion)
+                } else {
+                    valoracionProductoDao.guardar(ValoracionProductoEntity(productoId = productoId, usuarioId = usuarioId, puntuacion = puntuacion))
+                }
+            }
         }
     }
 
     fun quitarValoracionProducto(usuarioId: Int, productoId: Int) {
-        viewModelScope.launch { valoracionProductoDao.quitar(productoId, usuarioId) }
+        viewModelScope.launch {
+            ejecutarOperacionRemota {
+                if (actividadRemota != null) {
+                    actividadRemota.valoracion(usuarioId, "PRODUCTO", productoId, null)
+                } else {
+                    valoracionProductoDao.quitar(productoId, usuarioId)
+                }
+            }
+        }
     }
 
     val recetas = recetaRepository.obtenerTodas()
@@ -64,15 +112,26 @@ class ContenidoViewModel(
     fun escalaFuente(usuarioId: Int) = preferencias.obtenerEscalaFuente(usuarioId)
     fun altoContraste(usuarioId: Int) = preferencias.obtenerAltoContraste(usuarioId)
     fun notificaciones(usuarioId: Int) = preferencias.obtenerNotificaciones(usuarioId)
+    fun notificationFavorites(usuarioId: Int) = preferencias.obtenerAvisosFavoritos(usuarioId)
     fun notificationNews(usuarioId: Int) = preferencias.obtenerAvisosNovedades(usuarioId)
     fun notificationInterests(usuarioId: Int) = preferencias.obtenerAvisosIntereses(usuarioId)
 
+    fun changeNotificationFavorites(usuarioId: Int, enabled: Boolean) {
+        viewModelScope.launch {
+            ejecutarOperacionRemota { preferencias.guardarAvisosFavoritos(usuarioId, enabled) }
+        }
+    }
+
     fun changeNotificationNews(usuarioId: Int, enabled: Boolean) {
-        viewModelScope.launch { preferencias.guardarAvisosNovedades(usuarioId, enabled) }
+        viewModelScope.launch {
+            ejecutarOperacionRemota { preferencias.guardarAvisosNovedades(usuarioId, enabled) }
+        }
     }
 
     fun changeNotificationInterests(usuarioId: Int, enabled: Boolean) {
-        viewModelScope.launch { preferencias.guardarAvisosIntereses(usuarioId, enabled) }
+        viewModelScope.launch {
+            ejecutarOperacionRemota { preferencias.guardarAvisosIntereses(usuarioId, enabled) }
+        }
     }
 
     fun vibracion(usuarioId: Int) = preferencias.obtenerVibracion(usuarioId)
@@ -84,15 +143,10 @@ class ContenidoViewModel(
 
     fun guardarFotoPerfil(usuarioId: Int, ruta: String, onResultado: (String) -> Unit = {}) {
         viewModelScope.launch {
-            try {
+            val guardado = ejecutarOperacionRemota {
                 preferencias.guardarFotoPerfil(usuarioId, ruta)
-                onResultado("")
-            } catch (cancelacion: kotlinx.coroutines.CancellationException) {
-                throw cancelacion
-            } catch (error: Exception) {
-                android.util.Log.e("Perfil", "Error al guardar foto", error)
-                onResultado("No se pudo guardar la foto en este dispositivo.")
             }
+            onResultado(if (guardado) "" else errorRemoto.value)
         }
     }
 
@@ -122,22 +176,26 @@ class ContenidoViewModel(
     fun cambiarFavoritoCurso(usuarioId: Int, cursoId: Int, esFavorito: Boolean) {
         if (usuarioId <= 0) return
         viewModelScope.launch {
-            favoritoRepository.cambiar(usuarioId, "CURSO", cursoId, esFavorito)
+            if (!ejecutarOperacionRemota { favoritoRepository.cambiar(usuarioId, "CURSO", cursoId, esFavorito) }) {
+                return@launch
+            }
         }
     }
 
     fun cambiarFavoritoVideo(usuarioId: Int, videoId: Int, esFavorito: Boolean) {
         if (usuarioId <= 0) return
         viewModelScope.launch {
-            favoritoRepository.cambiar(usuarioId, "VIDEO", videoId, esFavorito)
+            if (!ejecutarOperacionRemota { favoritoRepository.cambiar(usuarioId, "VIDEO", videoId, esFavorito) }) {
+                return@launch
+            }
         }
     }
 
     fun quitarFavoritoVideo(usuarioId: Int, videoId: Int) {
-        viewModelScope.launch { favoritoRepository.quitar(usuarioId, "VIDEO", videoId) }
+        viewModelScope.launch { ejecutarOperacionRemota { favoritoRepository.quitar(usuarioId, "VIDEO", videoId) } }
     }
     fun quitarFavoritoCurso(usuarioId: Int, cursoId: Int) {
-        viewModelScope.launch { favoritoRepository.quitar(usuarioId, "CURSO", cursoId) }
+        viewModelScope.launch { ejecutarOperacionRemota { favoritoRepository.quitar(usuarioId, "CURSO", cursoId) } }
     }
     fun productosFavoritos(usuarioId: Int) = favoritoRepository.productos(usuarioId)
     fun recetasFavoritas(usuarioId: Int) = favoritoRepository.recetas(usuarioId)
@@ -156,19 +214,12 @@ class ContenidoViewModel(
     }
 
     fun guardarIntereses(usuarioId: Int, tamano: String, intereses: String, onError: (String) -> Unit = {}, onGuardado: () -> Unit = {}) {
-        if (usuarioId <= 0) {
-            onError("Inicia sesión para guardar tus preferencias.")
-            return
-        }
+        if (usuarioId <= 0) return
         viewModelScope.launch {
-            try {
-                usuarioRepository.guardarIntereses(usuarioId, tamano, intereses)
+            if (ejecutarOperacionRemota { usuarioRepository.guardarIntereses(usuarioId, tamano, intereses) }) {
                 onGuardado()
-            } catch (cancelacion: kotlinx.coroutines.CancellationException) {
-                throw cancelacion
-            } catch (error: Exception) {
-                android.util.Log.e("Perfil", "Error al guardar preferencias", error)
-                onError("No se pudieron guardar tus preferencias en este dispositivo.")
+            } else {
+                onError(errorRemoto.value)
             }
         }
     }
@@ -176,23 +227,27 @@ class ContenidoViewModel(
     fun cambiarFavoritoProducto(usuarioId: Int, productoId: Int, esFavorito: Boolean) {
         if (usuarioId <= 0) return
         viewModelScope.launch {
-            favoritoRepository.cambiar(usuarioId, "PRODUCTO", productoId, esFavorito)
+            if (!ejecutarOperacionRemota { favoritoRepository.cambiar(usuarioId, "PRODUCTO", productoId, esFavorito) }) {
+                return@launch
+            }
         }
     }
 
     fun cambiarFavoritoReceta(usuarioId: Int, recetaId: Int, esFavorito: Boolean) {
         if (usuarioId <= 0) return
         viewModelScope.launch {
-            favoritoRepository.cambiar(usuarioId, "RECETA", recetaId, esFavorito)
+            if (!ejecutarOperacionRemota { favoritoRepository.cambiar(usuarioId, "RECETA", recetaId, esFavorito) }) {
+                return@launch
+            }
         }
     }
 
     fun quitarFavoritoProducto(usuarioId: Int, productoId: Int) {
-        viewModelScope.launch { favoritoRepository.quitar(usuarioId, "PRODUCTO", productoId) }
+        viewModelScope.launch { ejecutarOperacionRemota { favoritoRepository.quitar(usuarioId, "PRODUCTO", productoId) } }
     }
 
     fun quitarFavoritoReceta(usuarioId: Int, recetaId: Int) {
-        viewModelScope.launch { favoritoRepository.quitar(usuarioId, "RECETA", recetaId) }
+        viewModelScope.launch { ejecutarOperacionRemota { favoritoRepository.quitar(usuarioId, "RECETA", recetaId) } }
     }
 
     fun actualizarDatosPerfil(
@@ -264,7 +319,7 @@ class ContenidoViewModel(
             usuarioRepository.actualizarPerfil(resultadoFinal)
             onResultado("Datos personales actualizados.")
             } catch (cancelacion: kotlinx.coroutines.CancellationException) { throw cancelacion }
-              catch (_: Exception) { onResultado("No se pudieron guardar los cambios. Inténtalo nuevamente.") }
+              catch (error: Exception) { onResultado(cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudieron guardar los cambios. Inténtalo nuevamente.")) }
         }
     }
 
@@ -277,32 +332,32 @@ class ContenidoViewModel(
     ) {
         viewModelScope.launch {
             try {
-            val cuenta = usuarioRepository.obtenerPorId(usuarioId)
-            val validacion = cl.duoc.mastermartini.domain.usecase.validation.ValidarContrasenaUseCase()(nueva)
-            val resultado = when {
-                cuenta == null -> "No se encontró la cuenta."
-                !usuarioRepository.verificarClave(cuenta, actual) -> "La contraseña actual no es correcta."
-                !validacion.esValido -> validacion.mensajeError ?: "Revisa la nueva contraseña."
-                nueva != confirmacion -> "La confirmación no coincide."
-                actual == nueva -> "Elige una contraseña diferente a la anterior."
-                else -> ""
-            }
-            if (resultado.isNotEmpty()) {
-                onResultado(resultado)
-            } else {
-                if (cuenta != null) {
-                    usuarioRepository.cambiarContrasena(cuenta, actual, nueva)
-                    onResultado("Contraseña actualizada correctamente.")
+                val cuenta = usuarioRepository.obtenerPorId(usuarioId)
+                val validacion = cl.duoc.mastermartini.domain.usecase.validation.ValidarContrasenaUseCase()(nueva)
+                val resultado = when {
+                    cuenta == null -> "No se encontró la cuenta."
+                    !usuarioRepository.verificarClave(cuenta, actual) -> "La contraseña actual no es correcta."
+                    !validacion.esValido -> validacion.mensajeError ?: "Revisa la nueva contraseña."
+                    nueva != confirmacion -> "La confirmación no coincide."
+                    actual == nueva -> "Elige una contraseña diferente a la anterior."
+                    else -> ""
                 }
-            }
+                if (resultado.isNotEmpty()) {
+                    onResultado(resultado)
+                } else {
+                    if (cuenta != null) {
+                        usuarioRepository.cambiarContrasena(cuenta, actual, nueva)
+                        onResultado("Contraseña actualizada correctamente.")
+                    }
+                }
             } catch (cancelacion: kotlinx.coroutines.CancellationException) {
                 throw cancelacion
             } catch (error: Exception) {
-                android.util.Log.e("Perfil", "Error en seguridad de cuenta", error)
                 onResultado(cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo actualizar la contraseña."))
             }
         }
     }
+
 
     fun eliminarMiCuenta(
         usuarioId: Int,
@@ -310,23 +365,14 @@ class ContenidoViewModel(
         onResultado: (Boolean, String) -> Unit
     ) {
         viewModelScope.launch {
-            try {
-            val cuenta = usuarioRepository.obtenerPorId(usuarioId)
-            if (cuenta == null || !usuarioRepository.verificarClave(cuenta, contrasena)) {
-                onResultado(false, "Verifica tu contraseña para eliminar la cuenta.")
+            if (!ejecutarOperacionRemota { usuarioRepository.eliminarCuenta(usuarioId, contrasena) }) {
+                onResultado(false, errorRemoto.value)
                 return@launch
             }
-            usuarioRepository.eliminarCuenta(usuarioId, contrasena)
             preferencias.limpiarCuenta(usuarioId)
             usuarioRepository.cerrarTodasLasSesiones()
             preferencias.guardarSesionActivaId(-1)
             onResultado(true, "Tu cuenta fue desactivada.")
-            } catch (cancelacion: kotlinx.coroutines.CancellationException) {
-                throw cancelacion
-            } catch (error: Exception) {
-                android.util.Log.e("Perfil", "Error en seguridad de cuenta", error)
-                onResultado(false, cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo desactivar la cuenta."))
-            }
         }
     }
 

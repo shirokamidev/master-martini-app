@@ -20,11 +20,12 @@ class ContenidoViewModelFactory(private val context: Context) : ViewModelProvide
             UsuarioRepository(base.usuarioDao(), base.interesesDao()),
             ProductoRepository(base.productoDao()),
             RecetaRepository(base.recetaDao()),
-            FavoritoRepository(base.favoritoDao()),
+            FavoritoRepository(base.favoritoDao(), cl.duoc.mastermartini.data.repository.ActividadRemota(base)),
             PreferenciasUsuario(context.applicationContext),
             GestionRepository(base, context.applicationContext),
             base.valoracionProductoDao(),
-            base.valoracionContenidoDao()
+            base.valoracionContenidoDao(),
+            cl.duoc.mastermartini.data.repository.ActividadRemota(base)
         ) as T
     }
 }

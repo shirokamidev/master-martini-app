@@ -26,6 +26,9 @@ interface ValoracionProductoDao {
             insertar(valoracion)
         }
     }
+    @Query("DELETE FROM valoracion_producto WHERE usuarioId = :usuarioId")
+    suspend fun quitarPorUsuario(usuarioId: Int)
+
     @Query("DELETE FROM valoracion_producto WHERE productoId = :productoId AND usuarioId = :usuarioId")
     suspend fun quitar(productoId: Int, usuarioId: Int)
 }

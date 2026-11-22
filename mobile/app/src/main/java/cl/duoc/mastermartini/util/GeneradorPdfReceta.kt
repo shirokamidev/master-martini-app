@@ -203,7 +203,7 @@ object GeneradorPdfReceta {
                 context.startActivity(Intent.createChooser(compartir, "Compartir receta"))
             }
         } catch (error: Exception) {
-            Toast.makeText(context, "No se pudo crear el PDF: ${error.localizedMessage}",
+            Toast.makeText(context, cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo crear el PDF."),
                 Toast.LENGTH_LONG).show()
         } finally {
             documento.close()

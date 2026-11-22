@@ -29,6 +29,9 @@ interface ModuloCursoDao {
         AND (imagenUri = '' OR imagenUri LIKE 'https://images.unsplash.com/photo-%?w=1200&q=85')""")
     suspend fun actualizarPortadaInicial(cursoId: Int, orden: Int, urlNueva: String): Int
 
+    @Query("DELETE FROM progreso_modulo WHERE usuarioId = :usuarioId")
+    suspend fun borrarProgresoPorUsuario(usuarioId: Int)
+
     @Query("SELECT COUNT(*) FROM modulo_curso WHERE cursoId = :cursoId")
     suspend fun contarModulos(cursoId: Int): Int
 

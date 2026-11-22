@@ -222,7 +222,7 @@ fun DetalleRecetaScreen(
                                 val videoUri = if (recetaSeleccionada.videoUri.isNotBlank()) {
                                     Uri.parse(recetaSeleccionada.videoUri)
                                 } else {
-                                    Uri.parse("android.resource://${context.packageName}/${cl.duoc.mastermartini.R.raw.video_ejemplo}")
+                                    Uri.parse("${cl.duoc.mastermartini.BuildConfig.MARTINI_API_URL.trimEnd('/')}/api/v1/archivos/video-ejemplo")
                                 }
                                 ReproductorVideo(
                                     videoUri,

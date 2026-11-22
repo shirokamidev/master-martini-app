@@ -34,7 +34,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import cl.duoc.mastermartini.R
 import cl.duoc.mastermartini.data.local.room.entity.RecetaEntity
 import cl.duoc.mastermartini.presentation.recetas.AyudanteImagenReceta
 import cl.duoc.mastermartini.ui.components.BotonFavorito
@@ -78,7 +77,7 @@ fun TarjetaRecetaDestacada(
     var portadaLista by remember(imagenUrl) { mutableStateOf(false) }
     val rutaVideo = receta?.videoUri.orEmpty()
     val videoReceta = if (rutaVideo.isBlank()) {
-        Uri.parse("android.resource://${contexto.packageName}/${R.raw.video_ejemplo}")
+        Uri.parse("${cl.duoc.mastermartini.BuildConfig.MARTINI_API_URL.trimEnd('/')}/api/v1/archivos/video-ejemplo")
     } else {
         Uri.parse(rutaVideo)
     }
