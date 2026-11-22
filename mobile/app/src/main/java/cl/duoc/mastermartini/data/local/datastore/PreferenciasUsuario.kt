@@ -1,5 +1,6 @@
 package cl.duoc.mastermartini.data.local.datastore
 
+import cl.duoc.mastermartini.data.remote.ErrorServicio
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -60,6 +61,9 @@ class PreferenciasUsuario(private val context: Context) {
 
     suspend fun guardarSesionActivaId(id: Int, tipoCuenta: String? = null) {
         val interna = id > 0 && cl.duoc.mastermartini.domain.model.PermisosCuenta.tienePanel(tipoCuenta)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            TokenSesion.guardar(context, if (id > 0) cl.duoc.mastermartini.data.remote.RetrofitInstance.token else null)
+        }
         dataStore.edit { preferences ->
             preferences[KEY_SESION_ACTIVA_ID] = id
             preferences[KEY_SESION_INTERNA] = interna
@@ -123,6 +127,10 @@ class PreferenciasUsuario(private val context: Context) {
         }
     }
 
+    fun obtenerAvisosFavoritos(usuarioId: Int): Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[booleanPreferencesKey("notifications_favorites_$usuarioId")] ?: true
+    }
+
     fun obtenerAvisosNovedades(usuarioId: Int): Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[booleanPreferencesKey("notifications_news_$usuarioId")] ?: true
     }
@@ -131,13 +139,53 @@ class PreferenciasUsuario(private val context: Context) {
         preferences[booleanPreferencesKey("notifications_interests_$usuarioId")] ?: true
     }
 
+    suspend fun sincronizarAvisos(usuarioId: Int) {
+        if (usuarioId <= 0) return
+        val correo = cl.duoc.mastermartini.data.local.room.BaseDatosAplicacion.obtener(context)
+            .usuarioDao().obtenerPorId(usuarioId)?.email ?: return
+        val remoto = cl.duoc.mastermartini.data.repository.RecursosRemotos()
+        val registro = remoto.listar("preferencias").firstOrNull {
+            it.get("usuarioId")?.takeUnless { valor -> valor.isJsonNull }?.asString.equals(correo, ignoreCase = true)
+        }
+        dataStore.edit {
+            it[booleanPreferencesKey("notifications_favorites_$usuarioId")] = registro?.get("avisosFavoritos")?.takeUnless { valor -> valor.isJsonNull }?.asBoolean ?: true
+            it[booleanPreferencesKey("notifications_news_$usuarioId")] = registro?.get("avisosNovedades")?.takeUnless { valor -> valor.isJsonNull }?.asBoolean ?: true
+            it[booleanPreferencesKey("notifications_interests_$usuarioId")] = registro?.get("avisosIntereses")?.takeUnless { valor -> valor.isJsonNull }?.asBoolean ?: true
+        }
+    }
+
+    private suspend fun guardarAvisoRemoto(usuarioId: Int, campo: String, enabled: Boolean) {
+        val correo = cl.duoc.mastermartini.data.local.room.BaseDatosAplicacion.obtener(context)
+            .usuarioDao().obtenerPorId(usuarioId)?.email ?: throw ErrorServicio("No se encontró el usuario.")
+        val remoto = cl.duoc.mastermartini.data.repository.RecursosRemotos()
+        val anterior = remoto.listar("preferencias").firstOrNull {
+            it.get("usuarioId")?.takeUnless { valor -> valor.isJsonNull }?.asString.equals(correo, ignoreCase = true)
+        }
+        val datos = com.google.gson.JsonObject().apply {
+            addProperty("usuarioId", correo)
+            addProperty("avisosFavoritos", anterior?.get("avisosFavoritos")?.takeUnless { valor -> valor.isJsonNull }?.asBoolean ?: true)
+            addProperty("avisosNovedades", anterior?.get("avisosNovedades")?.takeUnless { valor -> valor.isJsonNull }?.asBoolean ?: true)
+            addProperty("avisosIntereses", anterior?.get("avisosIntereses")?.takeUnless { valor -> valor.isJsonNull }?.asBoolean ?: true)
+            addProperty(campo, enabled)
+        }
+        remoto.guardar("preferencias", datos, anterior?.get("id")?.asString)
+    }
+
+    suspend fun guardarAvisosFavoritos(usuarioId: Int, enabled: Boolean) {
+        if (usuarioId <= 0) return
+        guardarAvisoRemoto(usuarioId, "avisosFavoritos", enabled)
+        dataStore.edit { it[booleanPreferencesKey("notifications_favorites_$usuarioId")] = enabled }
+    }
+
     suspend fun guardarAvisosNovedades(usuarioId: Int, enabled: Boolean) {
         if (usuarioId <= 0) return
+        guardarAvisoRemoto(usuarioId, "avisosNovedades", enabled)
         dataStore.edit { it[booleanPreferencesKey("notifications_news_$usuarioId")] = enabled }
     }
 
     suspend fun guardarAvisosIntereses(usuarioId: Int, enabled: Boolean) {
         if (usuarioId <= 0) return
+        guardarAvisoRemoto(usuarioId, "avisosIntereses", enabled)
         dataStore.edit { it[booleanPreferencesKey("notifications_interests_$usuarioId")] = enabled }
     }
 
@@ -184,6 +232,7 @@ class PreferenciasUsuario(private val context: Context) {
             preferencias.remove(floatPreferencesKey("font_scale_$usuarioId"))
             preferencias.remove(booleanPreferencesKey("high_contrast_$usuarioId"))
             preferencias.remove(booleanPreferencesKey("notificaciones_$usuarioId"))
+            preferencias.remove(booleanPreferencesKey("notifications_favorites_$usuarioId"))
             preferencias.remove(booleanPreferencesKey("notifications_news_$usuarioId"))
             preferencias.remove(booleanPreferencesKey("notifications_interests_$usuarioId"))
             preferencias.remove(booleanPreferencesKey("vibracion_$usuarioId"))

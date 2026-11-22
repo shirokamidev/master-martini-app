@@ -291,7 +291,7 @@ class ContenidoViewModel(
                 onResultado(resultado)
             } else {
                 if (cuenta != null) {
-                    usuarioRepository.cambiarContrasena(cuenta, nueva)
+                    usuarioRepository.cambiarContrasena(cuenta, actual, nueva)
                     onResultado("Contraseña actualizada correctamente.")
                 }
             }
@@ -299,7 +299,7 @@ class ContenidoViewModel(
                 throw cancelacion
             } catch (error: Exception) {
                 android.util.Log.e("Perfil", "Error en seguridad de cuenta", error)
-                onResultado("No se pudo cambiar la contraseña. Inténtalo nuevamente.")
+                onResultado(cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo actualizar la contraseña."))
             }
         }
     }
@@ -316,16 +316,16 @@ class ContenidoViewModel(
                 onResultado(false, "Verifica tu contraseña para eliminar la cuenta.")
                 return@launch
             }
-            usuarioRepository.eliminarCuenta(usuarioId)
+            usuarioRepository.eliminarCuenta(usuarioId, contrasena)
             preferencias.limpiarCuenta(usuarioId)
             usuarioRepository.cerrarTodasLasSesiones()
             preferencias.guardarSesionActivaId(-1)
-            onResultado(true, "Tu cuenta y sus datos personales locales se eliminaron.")
+            onResultado(true, "Tu cuenta fue desactivada.")
             } catch (cancelacion: kotlinx.coroutines.CancellationException) {
                 throw cancelacion
             } catch (error: Exception) {
                 android.util.Log.e("Perfil", "Error en seguridad de cuenta", error)
-                onResultado(false, "No se pudo eliminar la cuenta. Inténtalo nuevamente.")
+                onResultado(false, cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo desactivar la cuenta."))
             }
         }
     }
