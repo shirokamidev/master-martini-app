@@ -92,9 +92,8 @@ fun InicioSesionScreen(
     val focusManager = LocalFocusManager.current
     val scrollState = rememberScrollState()
     var mostrarRecuperacion by remember { mutableStateOf(false) }
-    var solicitarRecuperacion by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var solicitarRecuperacion by remember { mutableStateOf(false) }
     if (solicitarRecuperacion) {
-        androidx.activity.compose.BackHandler { solicitarRecuperacion = false }
         cl.duoc.mastermartini.presentation.contacto.ContactoScreen(
             onVolver = { solicitarRecuperacion = false }, recuperarClave = true
         )
@@ -364,7 +363,7 @@ fun InicioSesionScreen(
             shape = RoundedCornerShape(cl.duoc.mastermartini.ui.design.foundations.Dimensiones.radioComun),
             onDismissRequest = { mostrarRecuperacion = false },
             title = { Text("Recuperación de contraseña") },
-            text = { Text("Envía una solicitud como invitado al administrador. Guarda el código para consultar la respuesta en este dispositivo. Por seguridad, no incluyas tu contraseña.") },
+            text = { Text("Envía una solicitud como invitado al administrador. Guarda el código para consultar la respuesta. Por seguridad, no incluyas tu contraseña.") },
             confirmButton = {
                 TextButton(onClick = { mostrarRecuperacion = false; solicitarRecuperacion = true }) {
                     Text("Enviar solicitud", color = VerdePino)
