@@ -40,7 +40,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import cl.duoc.mastermartini.R
 import cl.duoc.mastermartini.data.local.room.entity.ContenidoTecnicoEntity
 import cl.duoc.mastermartini.data.local.room.entity.ModuloCursoEntity
 import cl.duoc.mastermartini.presentation.contenido.ContenidoTecnicoViewModel
@@ -187,16 +186,12 @@ private fun DetalleModuloCurso(
         onCambiarProgreso(nuevoEstado)
     }
     val uri = if (modulo.videoUri.isNotBlank()) Uri.parse(modulo.videoUri)
-        else Uri.parse("android.resource://${context.packageName}/${R.raw.video_ejemplo}")
+        else Uri.parse("${cl.duoc.mastermartini.BuildConfig.MARTINI_API_URL.trimEnd('/')}/api/v1/archivos/video-ejemplo")
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Módulo ${modulo.orden}", color = DoradoCaramelo, fontWeight = FontWeight.Bold)
         Text(modulo.titulo, fontSize = EscalaTexto.tituloSeccion, color = VerdePino, fontWeight = FontWeight.Bold)
         Text(modulo.descripcion, color = TextoPrincipal)
-        val imagenModulo = modulo.imagenUri.ifBlank {
-            cl.duoc.mastermartini.data.local.room.ImagenesModulosIniciales.obtener(
-                modulo.cursoId, modulo.orden
-            )
-        }
+        val imagenModulo = modulo.imagenUri
         Crossfade(targetState = modulo.id, label = "Video del módulo") {
             cl.duoc.mastermartini.ui.components.VideoConVistaPrevia(
                 uri,

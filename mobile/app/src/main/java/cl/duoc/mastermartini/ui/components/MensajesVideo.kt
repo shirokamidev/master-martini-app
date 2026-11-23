@@ -1,6 +1,7 @@
 package cl.duoc.mastermartini.ui.components
 
 import androidx.media3.common.PlaybackException
+import cl.duoc.mastermartini.data.remote.MensajesServicio
 
 fun mensajeErrorVideo(codigo: Int, estadoHttp: Int? = null): String {
     if (estadoHttp != null) {
@@ -16,7 +17,13 @@ fun mensajeErrorVideo(codigo: Int, estadoHttp: Int? = null): String {
         }
     }
     return when (codigo) {
-        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> "No se pudo acceder al video en línea. Comprueba la conexión."
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> {
+            if (MensajesServicio.sinRed()) {
+                "No tienes conexión a la red. Comprueba tu Wi-Fi."
+            } else {
+                "No se pudo conectar con el servicio de videos. Comprueba la red y el servidor."
+            }
+        }
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "El video está tardando demasiado en cargar. Inténtalo nuevamente."
         PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> "El archivo de video ya no está disponible."
         PlaybackException.ERROR_CODE_IO_NO_PERMISSION -> "No tienes permiso para leer este archivo de video."

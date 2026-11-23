@@ -30,7 +30,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import cl.duoc.mastermartini.R
 import cl.duoc.mastermartini.data.local.room.entity.ContenidoTecnicoEntity
 import cl.duoc.mastermartini.ui.components.BotonFavorito
 import cl.duoc.mastermartini.ui.components.ImagenEnCarga
@@ -72,7 +71,7 @@ fun TarjetaContenidoTecnico(
                     Box(modifier = Modifier.fillMaxWidth().height(alturaImagen)) {
                         if (contenido.tipo == "VIDEO" && reproducirEnTarjeta) {
                             val uriVideo = if (contenido.videoUri.isBlank()) {
-                                Uri.parse("android.resource://${contexto.packageName}/${R.raw.video_ejemplo}")
+                                Uri.parse("${cl.duoc.mastermartini.BuildConfig.MARTINI_API_URL.trimEnd('/')}/api/v1/archivos/video-ejemplo")
                             } else {
                                 Uri.parse(contenido.videoUri)
                             }
@@ -86,7 +85,7 @@ fun TarjetaContenidoTecnico(
                         } else {
                             if (contenido.tipo == "VIDEO") {
                                 val uri = if (contenido.videoUri.isBlank()) {
-                                    Uri.parse("android.resource://${contexto.packageName}/${R.raw.video_ejemplo}")
+                                    Uri.parse("${cl.duoc.mastermartini.BuildConfig.MARTINI_API_URL.trimEnd('/')}/api/v1/archivos/video-ejemplo")
                                 } else {
                                     Uri.parse(contenido.videoUri)
                                 }

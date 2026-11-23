@@ -89,7 +89,7 @@ fun ReproductorVideo(
             }
         }
         ExoPlayer.Builder(contexto, renderizadores).build().apply {
-            setMediaItem(MediaItem.fromUri(uriVideo))
+            setMediaItem(MediaItem.fromUri(Uri.parse(cl.duoc.mastermartini.data.remote.ArchivoRemoto.publica(uriVideo.toString()))))
             playWhenReady = false
         }
     }
