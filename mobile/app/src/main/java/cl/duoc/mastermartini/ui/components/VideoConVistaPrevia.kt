@@ -1,6 +1,8 @@
 package cl.duoc.mastermartini.ui.components
 
 import android.graphics.Bitmap
+import android.util.Log
+import cl.duoc.mastermartini.data.remote.ArchivoRemoto
 import android.os.Build
 import androidx.compose.ui.res.painterResource
 import cl.duoc.mastermartini.R
@@ -42,8 +44,7 @@ fun VideoThumbnail(
     onPortadaLista: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val esVideoEjemplo = uriVideo.scheme == "android.resource" &&
-        (uriVideo.lastPathSegment == R.raw.video_ejemplo.toString() || uriVideo.toString().endsWith("/video_ejemplo"))
+    val esVideoEjemplo = uriVideo.path == "/api/v1/archivos/video-ejemplo"
     if (esVideoEjemplo && imagenUri.isBlank()) {
         LaunchedEffect(uriVideo) { onPortadaLista?.invoke() }
         Image(
@@ -59,7 +60,12 @@ fun VideoThumbnail(
             val fotograma = withContext(Dispatchers.IO) {
                 val extractor = MediaMetadataRetriever()
                 try {
-                    extractor.setDataSource(context, uriVideo)
+                    val direccion = ArchivoRemoto.publica(uriVideo.toString())
+                    if (direccion.startsWith("http://") || direccion.startsWith("https://")) {
+                        extractor.setDataSource(direccion, emptyMap())
+                    } else {
+                        extractor.setDataSource(context, Uri.parse(direccion))
+                    }
                     val duracionMs = extractor.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
                     val segundo = (duracionMs / 3).coerceIn(1_000L, 60_000L)
                     val tiempoMicrosegundos = segundo * 1000L
@@ -76,7 +82,8 @@ fun VideoThumbnail(
                             resultado
                         }
                     }
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    Log.w("MasterMartiniVideo", "No se pudo obtener la portada: ${error.javaClass.simpleName}")
                     null
                 } finally {
                     extractor.release()
@@ -111,6 +118,7 @@ fun VideoThumbnail(
             if (!miniatura.first) {
                 CircularProgressIndicator(color = VerdePino, modifier = Modifier.size(34.dp))
             } else {
+                LaunchedEffect(uriVideo) { onPortadaLista?.invoke() }
                 Icon(Icons.Outlined.VideoLibrary, contentDescription = "Video disponible",
                     tint = VerdePino, modifier = Modifier.size(40.dp))
             }

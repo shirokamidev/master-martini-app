@@ -27,7 +27,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import cl.duoc.mastermartini.R
 import cl.duoc.mastermartini.ui.design.atoms.TituloSeccion
 import cl.duoc.mastermartini.ui.design.foundations.Dimensiones
 import cl.duoc.mastermartini.ui.design.molecules.LineaTextoIcono
@@ -104,7 +103,7 @@ fun DetalleContenidoScreen(contenidoId: Int, onVolver: () -> Unit) {
         return
     }
     val video = if (actual.videoUri.isBlank()) {
-        Uri.parse("android.resource://${context.packageName}/${R.raw.video_ejemplo}")
+        Uri.parse("${cl.duoc.mastermartini.BuildConfig.MARTINI_API_URL.trimEnd('/')}/api/v1/archivos/video-ejemplo")
     } else {
         Uri.parse(actual.videoUri)
     }
