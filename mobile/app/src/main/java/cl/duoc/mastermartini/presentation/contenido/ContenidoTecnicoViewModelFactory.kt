@@ -12,6 +12,6 @@ class ContenidoTecnicoViewModelFactory(private val context: Context) : ViewModel
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         val base = BaseDatosAplicacion.obtener(context.applicationContext)
-        return ContenidoTecnicoViewModel(ContenidoTecnicoRepository(base.contenidoTecnicoDao(), ModuloCursoRepository(base.moduloCursoDao()), base.moduloCursoDao()), cl.duoc.mastermartini.data.repository.GestionRepository(base, context.applicationContext)) as T
+        return ContenidoTecnicoViewModel(ContenidoTecnicoRepository(base.contenidoTecnicoDao(), ModuloCursoRepository(base.moduloCursoDao(), cl.duoc.mastermartini.data.repository.ActividadRemota(base)), base.moduloCursoDao(), cl.duoc.mastermartini.data.repository.GestionRemota(base, context = context.applicationContext)), cl.duoc.mastermartini.data.repository.GestionRepository(base, context.applicationContext)) as T
     }
 }

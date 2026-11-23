@@ -67,3 +67,8 @@ internal fun mensajeFormularioGestion(hayErroresCampos: Boolean, mensaje: String
     }
     return ""
 }
+
+internal fun mensajeErrorEliminacion(error: Throwable, recurso: String): String {
+    val detalle = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "Inténtalo nuevamente.")
+    return "No se pudo eliminar $recurso. $detalle"
+}

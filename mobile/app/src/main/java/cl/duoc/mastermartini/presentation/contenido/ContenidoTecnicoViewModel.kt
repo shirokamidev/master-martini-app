@@ -8,8 +8,9 @@ import cl.duoc.mastermartini.data.repository.ContenidoTecnicoRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import cl.duoc.mastermartini.presentation.gestion.lanzarOperacionGestion
 import cl.duoc.mastermartini.presentation.gestion.TipoOperacionGestion
+import cl.duoc.mastermartini.presentation.gestion.lanzarOperacionGestion
+import cl.duoc.mastermartini.presentation.gestion.mensajeErrorEliminacion
 
 
 class ContenidoTecnicoViewModel(
@@ -32,7 +33,15 @@ class ContenidoTecnicoViewModel(
 
     fun marcarModulo(usuarioId: Int, moduloId: Int, completado: Boolean) {
         if (usuarioId <= 0) return
-        viewModelScope.launch { repository.marcarModulo(usuarioId, moduloId, completado) }
+        viewModelScope.launch {
+            try {
+                repository.marcarModulo(usuarioId, moduloId, completado)
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo guardar el progreso.")
+            }
+        }
     }
 
     fun limpiarMensaje() {
@@ -65,7 +74,7 @@ class ContenidoTecnicoViewModel(
         val validaciones = mutableMapOf<String, String>()
         if (tipo !in listOf("CURSO", "VIDEO")) validaciones["tipo"] = "Selecciona cursos o videos."
         if (titulo.trim().length !in 5..100) validaciones["titulo"] = "El título debe tener entre 5 y 100 caracteres."
-        if (categoria.trim().length !in 3..50) validaciones["categoria"] = "La categoría debe tener entre 3 y 50 caracteres."
+        if (categoria.trim().length !in 3..70) validaciones["categoria"] = "La categoría debe tener entre 3 y 70 caracteres."
         if (descripcion.trim().length !in 20..1000) validaciones["descripcion"] = "La descripción debe tener entre 20 y 1000 caracteres."
         val duracion = minutos.toIntOrNull()
         if (duracion == null || duracion !in 1..480) validaciones["minutos"] = "La duración debe ser un número entre 1 y 480 minutos."
@@ -90,10 +99,13 @@ class ContenidoTecnicoViewModel(
             _mensaje.value = cl.duoc.mastermartini.presentation.gestion.MENSAJE_SIN_CAMBIOS
             return
         }
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.GUARDAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.GUARDAR,
+            alError = { error ->
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo completar el guardado.")
+            }
+        ) {
+            _mensaje.value = ""
             try {
             val duplicado = repository.buscarDuplicado(tipo, titulo.trim())
             if (duplicado != null && duplicado.id != anterior?.id) {
@@ -110,21 +122,37 @@ class ContenidoTecnicoViewModel(
                     contenidoDetallado = if (tipo == "VIDEO") contenidoDetallado.trim() else ""
                 )
             val nuevoId = repository.guardar(contenidoGuardado).toInt()
+            val confirmacion = if (anterior == null) "Contenido creado correctamente." else "Contenido actualizado correctamente."
             if (tipo == "CURSO") {
-                if (anterior == null) repository.prepararModulos(nuevoId, cantidadSolicitada)
-                else repository.prepararModulos(nuevoId)
+                try {
+                    if (anterior == null) repository.prepararModulos(nuevoId, cantidadSolicitada)
+                    else repository.prepararModulos(nuevoId)
+                } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                    throw cancelacion
+                } catch (error: Exception) {
+                    val detalle = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudieron preparar todos los módulos.")
+                    _mensaje.value = "$confirmacion No se pudieron preparar todos los módulos. $detalle Revísalos desde el curso."
+                    return@lanzarOperacionGestion
+                }
             }
-            notifications.notificarPorInteres(
-                categoria.trim(),
-                if (tipo == "CURSO") "curso" else "video",
-                titulo.trim(),
-                usuarioId,
-                esActualizacion = anterior != null,
-                rutaDestino = "detalle_contenido/${anterior?.id ?: nuevoId}"
-            )
-            _mensaje.value = if (anterior == null) "Contenido creado correctamente." else "Contenido actualizado correctamente."
+            try {
+                notifications.notificarPorInteres(
+                    categoria.trim(),
+                    if (tipo == "CURSO") "curso" else "video",
+                    titulo.trim(),
+                    usuarioId,
+                    esActualizacion = anterior != null,
+                    rutaDestino = "detalle_contenido/${anterior?.id ?: nuevoId}"
+                )
+                _mensaje.value = confirmacion
+            } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                throw cancelacion
+            } catch (error: Exception) {
+                val detalle = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudieron enviar las notificaciones.")
+                _mensaje.value = "$confirmacion No se pudieron enviar todas las notificaciones. $detalle"
+            }
             } catch (cancelacion: kotlinx.coroutines.CancellationException) { throw cancelacion }
-              catch (_: Exception) { _mensaje.value = "No se pudo guardar el contenido. Revisa los datos e inténtalo nuevamente." }
+              catch (error: Exception) { _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo guardar el contenido. Inténtalo nuevamente.") }
         }
     }
 
@@ -146,10 +174,13 @@ class ContenidoTecnicoViewModel(
             _mensaje.value = cl.duoc.mastermartini.presentation.gestion.MENSAJE_SIN_CAMBIOS
             return
         }
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.GUARDAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.GUARDAR,
+            alError = { error ->
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo completar el guardado.")
+            }
+        ) {
+            _mensaje.value = ""
             try {
             val curso = repository.obtenerDetalle(modulo.cursoId)
             if (curso != null && !cl.duoc.mastermartini.domain.model.PermisosCuenta.puedeEditarContenido(
@@ -162,25 +193,35 @@ class ContenidoTecnicoViewModel(
                 titulo = titulo.trim(), descripcion = descripcion.trim(), videoUri = videoUri,
                 imagenUri = imagenUri.trim()
             ))
-            if (curso != null && usuario != null) {
-                notifications.notificarPorInteres(
-                    curso.categoria, "módulo del curso", "${curso.titulo}: ${titulo.trim()}",
-                    usuario.id, esActualizacion = true, rutaDestino = "detalle_contenido/${curso.id}"
-                )
+            try {
+                if (curso != null && usuario != null) {
+                    notifications.notificarPorInteres(
+                        curso.categoria, "módulo del curso", "${curso.titulo}: ${titulo.trim()}",
+                        usuario.id, esActualizacion = true, rutaDestino = "detalle_contenido/${curso.id}"
+                    )
+                }
+                _mensaje.value = "Módulo actualizado."
+            } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                throw cancelacion
+            } catch (error: Exception) {
+                val detalle = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudieron enviar las notificaciones.")
+                _mensaje.value = "Módulo actualizado. No se pudieron enviar todas las notificaciones. $detalle"
             }
-            _mensaje.value = "Módulo actualizado."
             } catch (cancelacion: kotlinx.coroutines.CancellationException) { throw cancelacion }
-              catch (_: Exception) { _mensaje.value = "No se pudo guardar el módulo. Inténtalo nuevamente." }
+              catch (error: Exception) { _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo guardar el módulo. Inténtalo nuevamente.") }
         }
     }
 
     fun agregarModulo(usuario: UsuarioEntity?, cursoId: Int, orden: Int) {
         if (!cl.duoc.mastermartini.domain.model.PermisosCuenta.administraCursos(usuario?.tipoCuenta)) return
         if (orden !in 1..12) return
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.GUARDAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.AGREGAR,
+            alError = { error ->
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo agregar el módulo.")
+            }
+        ) {
+            _mensaje.value = ""
             val curso = repository.obtenerDetalle(cursoId)
             if (curso == null || curso.tipo != "CURSO" || !cl.duoc.mastermartini.domain.model.PermisosCuenta.puedeEditarContenido(
                     usuario?.tipoCuenta, curso.autorUsuarioId, usuario?.id ?: 0
@@ -189,22 +230,32 @@ class ContenidoTecnicoViewModel(
                 return@lanzarOperacionGestion
             }
             repository.agregarModulo(cursoId, orden)
-            if (usuario != null) {
-                notifications.notificarPorInteres(
-                    curso.categoria, "módulo del curso", "${curso.titulo}: módulo $orden", usuario.id,
-                    rutaDestino = "detalle_contenido/${curso.id}"
-                )
+            try {
+                if (usuario != null) {
+                    notifications.notificarPorInteres(
+                        curso.categoria, "módulo del curso", "${curso.titulo}: módulo $orden", usuario.id,
+                        rutaDestino = "detalle_contenido/${curso.id}"
+                    )
+                }
+                _mensaje.value = "Módulo agregado. Puedes editar su contenido."
+            } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                throw cancelacion
+            } catch (error: Exception) {
+                val detalle = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo enviar la notificación.")
+                _mensaje.value = "Módulo agregado. No se pudieron enviar todas las notificaciones. $detalle"
             }
-            _mensaje.value = "Módulo agregado. Puedes editar su contenido."
         }
     }
 
     fun eliminarModulo(usuario: UsuarioEntity?, modulo: cl.duoc.mastermartini.data.local.room.entity.ModuloCursoEntity) {
         if (!cl.duoc.mastermartini.domain.model.PermisosCuenta.administraCursos(usuario?.tipoCuenta)) return
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.ELIMINAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.ELIMINAR,
+            alError = { error ->
+                _mensaje.value = mensajeErrorEliminacion(error, "el módulo")
+            }
+        ) {
+            _mensaje.value = ""
             try {
             val curso = repository.obtenerDetalle(modulo.cursoId)
             if (curso == null || !cl.duoc.mastermartini.domain.model.PermisosCuenta.puedeEditarContenido(
@@ -216,16 +267,19 @@ class ContenidoTecnicoViewModel(
             repository.eliminarModulo(modulo)
             _mensaje.value = "Módulo eliminado."
             } catch (cancelacion: kotlinx.coroutines.CancellationException) { throw cancelacion }
-              catch (_: Exception) { _mensaje.value = "No se pudo eliminar el módulo. Inténtalo nuevamente." }
+              catch (error: Exception) { _mensaje.value = mensajeErrorEliminacion(error, "el módulo") }
         }
     }
 
     fun eliminarUltimoModulo(usuario: UsuarioEntity?, modulo: cl.duoc.mastermartini.data.local.room.entity.ModuloCursoEntity) {
         if (!cl.duoc.mastermartini.domain.model.PermisosCuenta.administraCursos(usuario?.tipoCuenta)) return
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.ELIMINAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.ELIMINAR,
+            alError = { error ->
+                _mensaje.value = mensajeErrorEliminacion(error, "el último módulo")
+            }
+        ) {
+            _mensaje.value = ""
             try {
             val curso = repository.obtenerDetalle(modulo.cursoId)
             if (curso == null || !cl.duoc.mastermartini.domain.model.PermisosCuenta.puedeEditarContenido(
@@ -237,7 +291,7 @@ class ContenidoTecnicoViewModel(
             repository.eliminarUltimoModulo(modulo)
             _mensaje.value = "Último módulo eliminado."
             } catch (cancelacion: kotlinx.coroutines.CancellationException) { throw cancelacion }
-              catch (_: Exception) { _mensaje.value = "No se pudo eliminar el último módulo. Inténtalo nuevamente." }
+              catch (error: Exception) { _mensaje.value = mensajeErrorEliminacion(error, "el último módulo") }
         }
     }
 
@@ -248,10 +302,13 @@ class ContenidoTecnicoViewModel(
             _mensaje.value = "No puedes eliminar contenido de otro autor."
             return
         }
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.ELIMINAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.ELIMINAR,
+            alError = { error ->
+                _mensaje.value = mensajeErrorEliminacion(error, "el contenido")
+            }
+        ) {
+            _mensaje.value = ""
             if (contenido.tipo == "CURSO") repository.eliminarModulos(contenido.id)
             repository.eliminar(contenido.id)
             _mensaje.value = "Contenido eliminado."
