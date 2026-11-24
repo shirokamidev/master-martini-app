@@ -1,63 +1,85 @@
 package cl.duoc.mastermartini.data.repository
 
+import cl.duoc.mastermartini.data.remote.ErrorServicio
 import android.content.Context
+import cl.duoc.mastermartini.data.local.room.BaseDatosAplicacion
+import cl.duoc.mastermartini.domain.model.HorarioLocalVenta
 import cl.duoc.mastermartini.domain.model.UbicacionFavorita
-import org.json.JSONArray
-import org.json.JSONObject
+import com.google.gson.JsonObject
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
+class PuntoFavoritoRepository(context: Context, private val remoto: RecursosRemotos = RecursosRemotos()) {
+    private val usuarios = BaseDatosAplicacion.obtener(context.applicationContext).usuarioDao()
 
-class PuntoFavoritoRepository(private val context: Context) {
-    init {
-        context.getSharedPreferences("puntos_venta_favoritos", Context.MODE_PRIVATE)
-            .edit().remove("usuario_0").apply()
+    suspend fun obtener(usuarioId: Int): List<UbicacionFavorita> = mutex.withLock {
+        if (usuarioId <= 0) return@withLock emptyList()
+        val correo = usuarios.obtenerPorId(usuarioId)?.email ?: return@withLock emptyList()
+        cargar(correo)
     }
 
-    private fun preferencias() = context.getSharedPreferences("puntos_venta_favoritos", Context.MODE_PRIVATE)
+    suspend fun cambiar(usuarioId: Int, punto: UbicacionFavorita): List<UbicacionFavorita> = mutex.withLock {
+        if (usuarioId <= 0) return@withLock emptyList()
+        val correo = usuarios.obtenerPorId(usuarioId)?.email ?: throw ErrorServicio("No se encontró el usuario.")
+        val registro = remoto.listar("puntos-venta").firstOrNull {
+            it.texto("nombre") == punto.nombre && it.texto("direccion") == punto.direccion
+        } ?: throw ErrorServicio("No se encontró el punto de venta en el servidor.")
+        val id = registro.idMongo()
+        val anterior = favoritos(correo).firstOrNull { it.texto("contenidoId") == id }
 
-    fun obtener(usuarioId: Int): List<UbicacionFavorita> {
-        if (usuarioId <= 0) return emptyList()
-        val guardados = preferencias().getString("usuario_$usuarioId", "[]") ?: "[]"
-        return try {
-            val datos = JSONArray(guardados)
-            (0 until datos.length()).map { indice ->
-                val punto = datos.getJSONObject(indice)
-                UbicacionFavorita(
-                    nombre = punto.getString("nombre"), cadena = punto.getString("cadena"),
-                    direccion = punto.getString("direccion"), comuna = punto.getString("comuna"),
-                    latitud = punto.getDouble("latitud"), longitud = punto.getDouble("longitud"),
-                    telefono = punto.optString("telefono"),
-                    horario = punto.optString("horario").ifBlank {
-                        cl.duoc.mastermartini.domain.model.HorarioLocalVenta.obtener(punto.optString("direccion"))
-                    }
-                )
+        if (anterior == null) {
+            val datos = JsonObject().apply {
+                addProperty("usuarioId", correo)
+                addProperty("tipo", "PUNTO_VENTA")
+                addProperty("contenidoId", id)
             }
-        } catch (_: Exception) {
-            emptyList()
+            remoto.guardar("favoritos", datos)
+        } else {
+            remoto.eliminar("favoritos", anterior.idMongo())
+        }
+
+        cargar(correo)
+    }
+
+    private suspend fun favoritos(correo: String): List<JsonObject> {
+        return remoto.listar("favoritos").filter {
+            it.texto("usuarioId").equals(correo, ignoreCase = true) &&
+                it.texto("tipo") in listOf("PUNTO", "PUNTO_VENTA")
         }
     }
 
-    fun cambiar(usuarioId: Int, punto: UbicacionFavorita): List<UbicacionFavorita> {
-        if (usuarioId <= 0) return emptyList()
-        val anteriores = obtener(usuarioId)
-        val actuales = if (anteriores.any { it.clave == punto.clave }) {
-            anteriores.filterNot { it.clave == punto.clave }
-        } else {
-            anteriores + punto
+    private suspend fun cargar(correo: String): List<UbicacionFavorita> {
+        val ids = favoritos(correo).map { it.texto("contenidoId") }.toSet()
+        val puntos = remoto.listar("puntos-venta")
+        return puntos.filter { it.idMongo() in ids }.map { punto ->
+            val nombre = punto.texto("nombre")
+            val direccion = punto.texto("direccion")
+            UbicacionFavorita(
+                nombre = nombre,
+                cadena = cadena(nombre),
+                direccion = direccion,
+                comuna = punto.texto("comuna"),
+                latitud = punto.texto("latitud").toDouble(),
+                longitud = punto.texto("longitud").toDouble(),
+                telefono = punto.texto("telefono"),
+                horario = HorarioLocalVenta.obtener(direccion)
+            )
         }
-        val json = JSONArray()
-        actuales.forEach { local ->
-            json.put(JSONObject().apply {
-                put("nombre", local.nombre)
-                put("cadena", local.cadena)
-                put("direccion", local.direccion)
-                put("comuna", local.comuna)
-                put("latitud", local.latitud)
-                put("longitud", local.longitud)
-                put("telefono", local.telefono)
-                put("horario", local.horario)
-            })
+    }
+
+    private fun cadena(nombre: String): String {
+        return when {
+            nombre.startsWith("Express de Líder") -> "Supermercado Líder"
+            nombre.startsWith("Supermercado Santa Isabel") -> "Supermercado Santa Isabel"
+            nombre.startsWith("Supermercado Unimarc") -> "Supermercado Unimarc"
+            nombre.startsWith("Master Martini Chile") -> "Distribuidor Central"
+            nombre.startsWith("Cherry Chile") -> "Distribuidor Oficial"
+            nombre.startsWith("Comercial Castro") -> "Distribuidor Mayorista"
+            else -> "Punto de venta"
         }
-        preferencias().edit().putString("usuario_$usuarioId", json.toString()).apply()
-        return actuales
+    }
+
+    companion object {
+        private val mutex = Mutex()
     }
 }

@@ -1,11 +1,9 @@
 package cl.duoc.mastermartini.presentation.dondecomprar
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.location.Location
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,6 +41,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,7 +79,6 @@ import cl.duoc.mastermartini.ui.theme.VerdePino
 import cl.duoc.mastermartini.ui.theme.VerdePinoContenedor
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
-import com.google.android.gms.tasks.CancellationTokenSource
 
 
 fun abrirEnGoogleMaps(context: Context, tienda: AlmacenProductos) {
@@ -106,10 +105,17 @@ fun DondeComprarScreen(
     val usuario by contenidoViewModel.usuarioActual.collectAsState(initial = null)
     val usuarioId = usuario?.id ?: 0
     val favoritosRepository = remember(context) { PuntoFavoritoRepository(context.applicationContext) }
-    var puntosFavoritos by remember(usuarioId) { mutableStateOf(favoritosRepository.obtener(usuarioId)) }
+    var puntosFavoritos by remember(usuarioId) { mutableStateOf(emptyList<cl.duoc.mastermartini.domain.model.UbicacionFavorita>()) }
     val revisionContenido = cl.duoc.mastermartini.ui.components.ValoracionesContenidoLocales.current
+    val alcanceFavoritos = rememberCoroutineScope()
     LaunchedEffect(revisionContenido, usuarioId) {
-        puntosFavoritos = favoritosRepository.obtener(usuarioId)
+        try {
+            puntosFavoritos = favoritosRepository.obtener(usuarioId)
+        } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+            throw cancelacion
+        } catch (error: Exception) {
+            android.widget.Toast.makeText(context, cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudieron consultar los favoritos."), android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
     val gestionViewModel: GestionViewModel = viewModel(factory = GestionViewModelFactory(context.applicationContext))
     val puntosGuardados by gestionViewModel.puntosVenta.collectAsState(initial = emptyList())
@@ -135,49 +141,41 @@ fun DondeComprarScreen(
         LocationServices.getFusedLocationProviderClient(context)
     }
 
-    @SuppressLint("MissingPermission")
     fun obtenerUbicacionGPS() {
-        val fineLocationPermission = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
+        permisoConcedido = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!permisoConcedido) ubicacionActual = null
+    }
 
-        val coarseLocationPermission = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-
-        if (fineLocationPermission || coarseLocationPermission) {
-            permisoConcedido = true
-            val cancelacion = CancellationTokenSource()
-            fusedLocationClient.getCurrentLocation(
-                Priority.PRIORITY_HIGH_ACCURACY,
-                cancelacion.token
-            ).addOnSuccessListener { location: Location? ->
-                if (location != null) {
-                    ubicacionActual = Pair(location.latitude, location.longitude)
-                } else {
-                    fusedLocationClient.lastLocation.addOnSuccessListener { ultimaUbicacion ->
-                        ubicacionActual = ultimaUbicacion?.let {
-                            Pair(it.latitude, it.longitude)
-                        }
-                    }.addOnFailureListener {
-                        ubicacionActual = null
-                    }
-                }
-            }.addOnFailureListener {
-                fusedLocationClient.lastLocation.addOnSuccessListener { ultimaUbicacion ->
-                    ubicacionActual = ultimaUbicacion?.let {
-                        Pair(it.latitude, it.longitude)
-                    }
-                }.addOnFailureListener {
-                    ubicacionActual = null
-                }
+    val propietario = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var ubicacionActiva by remember { mutableStateOf(propietario.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) }
+    androidx.compose.runtime.DisposableEffect(propietario) {
+        val observador = androidx.lifecycle.LifecycleEventObserver { _, evento ->
+            if (evento == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                ubicacionActiva = true
+                obtenerUbicacionGPS()
+            } else if (evento == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
+                ubicacionActiva = false
             }
-        } else {
-            permisoConcedido = false
-            ubicacionActual = null
         }
+        propietario.lifecycle.addObserver(observador)
+        onDispose { propietario.lifecycle.removeObserver(observador) }
+    }
+    androidx.compose.runtime.DisposableEffect(permisoConcedido, fusedLocationClient, ubicacionActiva) {
+        val callback = object : com.google.android.gms.location.LocationCallback() {
+            override fun onLocationResult(resultado: com.google.android.gms.location.LocationResult) {
+                resultado.lastLocation?.let { ubicacionActual = Pair(it.latitude, it.longitude) }
+            }
+        }
+        if (permisoConcedido && ubicacionActiva) {
+            try {
+                val solicitud = com.google.android.gms.location.LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 5000L).build()
+                fusedLocationClient.requestLocationUpdates(solicitud, callback, android.os.Looper.getMainLooper())
+            } catch (error: SecurityException) {
+                permisoConcedido = false
+            }
+        }
+        onDispose { fusedLocationClient.removeLocationUpdates(callback) }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -468,7 +466,7 @@ fun DondeComprarScreen(
 
                         Column(modifier = Modifier.alinearTextoConCasilla(20.sp, 36.dp)) {
                             Text(
-                                text = if (ubicacionGpsDisponible) "Ubicación GPS disponible" else "Ubicación no disponible",
+                                text = if (ubicacionGpsDisponible) "Ubicación GPS disponible" else if (permisoConcedido) "Buscando ubicación GPS…" else "Ubicación no disponible",
                                 fontSize = EscalaTexto.secundario,
                                 lineHeight = EspaciadoLineasTexto.linea20,
                                 fontWeight = FontWeight.Bold,
@@ -546,9 +544,20 @@ fun DondeComprarScreen(
                     modifier = Modifier,
                     distanciaRuta = distanciasPorRuta[indiceTienda],
                     onComoLlegarClick = { abrirEnGoogleMaps(context, tienda) },
-                    esFavorito = puntosFavoritos.any { it.clave == tienda.claveFavorito() },
+                    esFavorito = puntosFavoritos.any { it.nombre == tienda.nombre && it.direccion == tienda.direccion },
                     onFavorito = {
-                        puntosFavoritos = favoritosRepository.cambiar(usuarioId, tienda.comoFavorito())
+                        val yaGuardado = puntosFavoritos.any { it.nombre == tienda.nombre && it.direccion == tienda.direccion }
+                        alcanceFavoritos.launch {
+                            try {
+                                puntosFavoritos = favoritosRepository.cambiar(usuarioId, tienda.comoFavorito())
+                                if (!yaGuardado) {
+                                }
+                            } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                                throw cancelacion
+                            } catch (error: Exception) {
+                                android.widget.Toast.makeText(context, cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo actualizar el favorito."), android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
                     },
                     onLlamarClick = {
                         try {

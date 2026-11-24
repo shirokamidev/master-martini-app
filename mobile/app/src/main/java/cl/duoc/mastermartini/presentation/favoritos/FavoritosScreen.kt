@@ -38,6 +38,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -100,10 +102,17 @@ fun FavoritosScreen(
     val usuario by viewModel.usuarioActual.collectAsState(initial = null)
     val usuarioId = usuario?.id ?: 0
     val puntosRepository = remember(context) { PuntoFavoritoRepository(context.applicationContext) }
-    var puntos by remember(usuarioId) { mutableStateOf(puntosRepository.obtener(usuarioId)) }
+    var puntos by remember(usuarioId) { mutableStateOf(emptyList<cl.duoc.mastermartini.domain.model.UbicacionFavorita>()) }
     val revisionContenido = ValoracionesContenidoLocales.current
+    val alcanceFavoritos = rememberCoroutineScope()
     LaunchedEffect(revisionContenido, usuarioId) {
-        puntos = puntosRepository.obtener(usuarioId)
+        try {
+            puntos = puntosRepository.obtener(usuarioId)
+        } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+            throw cancelacion
+        } catch (error: Exception) {
+            android.widget.Toast.makeText(context, cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudieron consultar los favoritos."), android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
     val productos by viewModel.productosFavoritos(usuarioId).collectAsState(initial = emptyList())
     val recetas by viewModel.recetasFavoritas(usuarioId).collectAsState(initial = emptyList())
@@ -288,7 +297,17 @@ fun FavoritosScreen(
                             )
                             context.startActivity(Intent(Intent.ACTION_VIEW, url))
                         },
-                        onQuitar = { puntos = puntosRepository.cambiar(usuarioId, punto) }
+                        onQuitar = {
+                            alcanceFavoritos.launch {
+                                try {
+                                    puntos = puntosRepository.cambiar(usuarioId, punto)
+                                } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                                    throw cancelacion
+                                } catch (error: Exception) {
+                                    android.widget.Toast.makeText(context, cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo quitar el favorito."), android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
                     )
                 }
             }
