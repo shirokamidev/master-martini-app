@@ -95,7 +95,9 @@ internal val LocalAvisosTradicionalesGestion = staticCompositionLocalOf { false 
 
 internal const val MENSAJE_SIN_CAMBIOS = "No se efectuaron cambios porque no modificaste el registro."
 
-internal fun isManagementSaveSuccessful(mensaje: String): Boolean = mensaje == MENSAJE_SIN_CAMBIOS || mensaje in listOf(
+internal fun isManagementSaveSuccessful(mensaje: String): Boolean = mensaje == MENSAJE_SIN_CAMBIOS ||
+    mensaje.startsWith("Contenido creado correctamente.") || mensaje.startsWith("Contenido actualizado correctamente.") ||
+    mensaje.startsWith("Producto creado correctamente.") || mensaje.startsWith("Producto actualizado correctamente.") || mensaje in listOf(
     "Receta publicada en el recetario.",
     "Receta actualizada.",
     "Producto guardado correctamente.",
