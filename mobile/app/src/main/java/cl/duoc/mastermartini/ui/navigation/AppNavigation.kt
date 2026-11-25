@@ -369,6 +369,7 @@ fun AppNavigation(
                 repositorioUsuario.sincronizarIntereses(usuarioId)
                 preferenciasSesion.guardarFotoPerfil(usuarioId, repositorioUsuario.obtenerFotoPerfil(usuarioId))
                 preferenciasSesion.sincronizarAvisos(usuarioId)
+                cl.duoc.mastermartini.data.repository.ComunicacionesRemotas(baseDatos, context = context.applicationContext).sincronizar(usuarioId)
             }
             errorSincronizacion = null
         } catch (error: kotlinx.coroutines.CancellationException) {
@@ -381,9 +382,21 @@ fun AppNavigation(
         }
     }
 
-    LaunchedEffect(sesionActivaId, usuarioId, permisoNotificacionesRevisado) {
-        if (usuarioId > 0 && sesionActivaId == usuarioId) {
-            repartidorNotificaciones.deliverForSession(usuarioId)
+    LaunchedEffect(usuarioId, permisoNotificacionesRevisado, avisosNovedades, avisosIntereses, appActiva) {
+        if (appActiva && usuarioId > 0 && !cl.duoc.mastermartini.data.remote.RetrofitInstance.token.isNullOrBlank()) {
+            while (true) {
+                try {
+                    val comunicaciones = cl.duoc.mastermartini.data.repository.ComunicacionesRemotas(baseDatos, context = context.applicationContext)
+                    comunicaciones.sincronizarAvisos(usuarioId)
+                    preferenciasSesion.sincronizarAvisos(usuarioId)
+                    repartidorNotificaciones.deliverForSession(usuarioId)
+                } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                    throw cancelacion
+                } catch (error: Exception) {
+                    cl.duoc.mastermartini.data.remote.MensajesServicio.registrar("Sincronización de avisos: ${error.javaClass.simpleName}")
+                }
+                delay(15000)
+            }
         }
     }
 

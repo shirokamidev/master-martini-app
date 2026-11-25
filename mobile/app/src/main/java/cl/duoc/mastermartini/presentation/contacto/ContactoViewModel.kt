@@ -14,7 +14,7 @@ class ContactoViewModel(private val repository: ContactoRepository) : ViewModel(
     val mensaje = _mensaje.asStateFlow()
     private val _codigo = MutableStateFlow("")
     val codigo = _codigo.asStateFlow()
-    private val _seguimiento = MutableStateFlow<cl.duoc.mastermartini.domain.model.SeguimientoConsulta?>(null)
+    private val _seguimiento = MutableStateFlow<cl.duoc.mastermartini.data.remote.SeguimientoConsultaDTO?>(null)
     val seguimiento = _seguimiento.asStateFlow()
     private val _errorSeguimiento = MutableStateFlow("")
     val errorSeguimiento = _errorSeguimiento.asStateFlow()
@@ -48,14 +48,15 @@ class ContactoViewModel(private val repository: ContactoRepository) : ViewModel(
         viewModelScope.launch {
             try {
                 _seguimiento.value = repository.consultarCodigo(normalizado)
-                if (_seguimiento.value == null) {
-                    _errorCodigo.value = "No se encontró una consulta con ese código."
-                }
             } catch (cancelacion: kotlinx.coroutines.CancellationException) {
                 throw cancelacion
             } catch (error: Exception) {
-                android.util.Log.e("Contacto", "No se pudo consultar el código", error)
-                _errorSeguimiento.value = "No se pudo consultar la solicitud. Inténtalo nuevamente."
+                if (error is retrofit2.HttpException && error.code() == 404) {
+                    _errorCodigo.value = "No se encontró una consulta con ese código."
+                    cl.duoc.mastermartini.data.remote.MensajesServicio.registrar("Seguimiento: HTTP 404")
+                } else {
+                    _errorSeguimiento.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo consultar el código.")
+                }
             } finally {
                 _consultando.value = false
                 _procesando.value = false
@@ -80,12 +81,12 @@ class ContactoViewModel(private val repository: ContactoRepository) : ViewModel(
         viewModelScope.launch {
             try {
                 _codigo.value = repository.guardarInvitado(contacto, asunto.trim(), actividad, contenido.trim())
-                _mensaje.value = "Tu consulta quedó guardada correctamente."
+                _mensaje.value = "Tu consulta quedó guardada."
                 onGuardado()
             } catch (cancelacion: kotlinx.coroutines.CancellationException) {
                 throw cancelacion
             } catch (error: Exception) {
-                _mensaje.value = "No se pudo enviar la consulta. Inténtalo nuevamente."
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo enviar la consulta. Inténtalo nuevamente.")
             } finally {
                 _procesando.value = false
             }
@@ -108,7 +109,7 @@ class ContactoViewModel(private val repository: ContactoRepository) : ViewModel(
         } catch (cancelacion: kotlinx.coroutines.CancellationException) {
             throw cancelacion
         } catch (error: Exception) {
-            _mensaje.value = "No se pudo guardar el mensaje."
+            _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo guardar el mensaje.")
             false
         }
     }
@@ -129,12 +130,12 @@ class ContactoViewModel(private val repository: ContactoRepository) : ViewModel(
                 viewModelScope.launch {
                     try {
                         repository.guardar(usuarioId, asunto.trim(), contenido.trim(), actividad)
-                        _mensaje.value = "Tu consulta quedó guardada correctamente."
+                        _mensaje.value = "Tu consulta quedó guardada."
                         onGuardado()
                     } catch (cancelacion: kotlinx.coroutines.CancellationException) {
                         throw cancelacion
                     } catch (error: Exception) {
-                        _mensaje.value = "No se pudo enviar la consulta. Inténtalo nuevamente."
+                        _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo enviar la consulta. Inténtalo nuevamente.")
                     } finally {
                         _procesando.value = false
                     }

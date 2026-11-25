@@ -144,7 +144,8 @@ class ContenidoViewModel(
     fun guardarFotoPerfil(usuarioId: Int, ruta: String, onResultado: (String) -> Unit = {}) {
         viewModelScope.launch {
             val guardado = ejecutarOperacionRemota {
-                preferencias.guardarFotoPerfil(usuarioId, ruta)
+                val imagen = gestionRepository.guardarFotoPerfil(usuarioId, ruta)
+                preferencias.guardarFotoPerfil(usuarioId, imagen)
             }
             onResultado(if (guardado) "" else errorRemoto.value)
         }

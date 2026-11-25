@@ -1,5 +1,6 @@
 package cl.duoc.mastermartini.presentation.gestion
 
+import cl.duoc.mastermartini.ui.components.TextoBotonOperacion
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +31,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cl.duoc.mastermartini.data.local.room.BaseDatosAplicacion
@@ -62,8 +63,9 @@ internal fun GuestInquiryConversation(
     val confirmacionCerrar = LocalConfirmacionEliminacionGestion.current
     var mensaje by remember(consulta.id) { mutableStateOf("") }
     var error by remember(consulta.id) { mutableStateOf(false) }
-    var procesando by remember(consulta.id) { mutableStateOf(false) }
     var errorOperacion by remember(consulta.id) { mutableStateOf("") }
+    val operaciones by EstadoOperacionesGestion.operaciones.collectAsState()
+    val ocupado = operaciones.isNotEmpty()
     val fecha = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.forLanguageTag("es-CL")) }
     val cerrada = consulta.estado == "Cerrada"
 
@@ -74,7 +76,6 @@ internal fun GuestInquiryConversation(
         )
         cl.duoc.mastermartini.ui.components.InquirySubmittedFields(
             fields = listOf(
-                "Código de consulta" to consulta.codigo,
                 "Tipo de actividad" to consulta.actividad,
                 "Tipo de solicitud" to consulta.asunto,
                 "Primer nombre" to contacto.primerNombre,
@@ -123,13 +124,13 @@ internal fun GuestInquiryConversation(
                     Text("Esta consulta está cerrada y ya no admite nuevos mensajes.", color = TextoSecundario)
                 }
             }
-        } else if (cuenta?.tipoCuenta == "ADMIN") {
+        } else {
             Text("Responder consulta", color = VerdePino, fontWeight = FontWeight.Bold)
+            Text("La respuesta quedará registrada en la consulta y estará disponible mediante su código.", color = TextoSecundario)
             Box(modifier = Modifier.fillMaxWidth()) {
                 OutlinedTextField(
-                    enabled = !procesando,
                     value = mensaje,
-                    onValueChange = { mensaje = it.take(600); error = false },
+                    onValueChange = { mensaje = it.take(600); error = false; errorOperacion = "" },
                     placeholder = { Text("Escribe tu mensaje (5 a 600 caracteres)", modifier = Modifier.padding(end = 32.dp)) },
                     modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6, isError = error
                 )
@@ -142,54 +143,55 @@ internal fun GuestInquiryConversation(
                 }
             }
             if (error) {
-                cl.duoc.mastermartini.ui.components.TextoErrorCampo("Escribe un mensaje de 5 a 600 caracteres.")
-                cl.duoc.mastermartini.ui.components.MensajeFormulario(cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES, false)
+                Text("Escribe un mensaje de 5 a 600 caracteres.", color = ErrorRojo, fontWeight = FontWeight.Bold)
             }
             if (errorOperacion.isNotBlank()) {
-                cl.duoc.mastermartini.ui.components.MensajeFormulario(errorOperacion, false)
+                cl.duoc.mastermartini.ui.components.MensajeFormulario(errorOperacion, correcto = false)
             }
-            cl.duoc.mastermartini.ui.design.atoms.BotonAccion(
-                texto = "Enviar respuesta", procesando = procesando,
+            Button(
+                enabled = !ocupado,
                 onClick = {
-                    val autor = cuenta ?: return@BotonAccion
-                    if (procesando || autor.tipoCuenta != "ADMIN") return@BotonAccion
+                    if (cuenta == null || EstadoOperacionesGestion.operaciones.value.isNotEmpty()) return@Button
                     val texto = mensaje.trim()
                     if (texto.length !in 5..600) {
                         error = true
                     } else {
-                        procesando = true
                         errorOperacion = ""
-                        scope.launch {
-                            try {
-                                val guardada = database.consultaInvitadoDao().responder(
-                                    RespuestaConsultaInvitadoEntity(consultaId = consulta.id, administradorId = autor.id, texto = texto)
-                                )
-                                if (guardada) {
-                                    mensaje = ""
-                                    error = false
-                                } else {
-                                    errorOperacion = "La consulta está cerrada o ya no existe."
-                                }
-                            } catch (cancelacion: kotlinx.coroutines.CancellationException) {
-                                throw cancelacion
-                            } catch (excepcion: Exception) {
-                                android.util.Log.e("Consultas", "Error al guardar respuesta", excepcion)
-                                errorOperacion = "No se pudo guardar la respuesta. Inténtalo nuevamente."
-                            } finally {
-                                procesando = false
-                            }
+                        scope.lanzarOperacionGestion(
+                            TipoOperacionGestion.RESPONDER,
+                            alError = { fallo -> errorOperacion = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(fallo, "No se pudo guardar la respuesta.") }
+                        ) {
+                            cl.duoc.mastermartini.data.repository.ComunicacionesRemotas(database).responder(consulta.id, texto, true, true)
+                            mensaje = ""
+                            error = false
                         }
                     }
-                }
-            )
-            Button(
-                enabled = !procesando,
-                onClick = { confirmacionCerrar?.solicitar("cerrar-consulta:${consulta.id}", consulta.asunto) { scope.launch { database.consultaInvitadoDao().cerrar(consulta.id) } } },
+                },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = ErrorRojo),
+                colors = ButtonDefaults.buttonColors(containerColor = VerdePino, disabledContainerColor = VerdePino),
                 shape = RoundedCornerShape(13.dp)
             ) {
-                Text("Cerrar consulta", color = Color.White, fontWeight = FontWeight.Bold)
+                TextoBotonOperacion("Guardar respuesta", operaciones.contains(TipoOperacionGestion.RESPONDER))
+            }
+            Button(
+                enabled = !ocupado,
+                onClick = {
+                    confirmacionCerrar?.solicitar("cerrar-consulta:${consulta.id}", consulta.asunto) {
+                        errorOperacion = ""
+                        scope.lanzarOperacionGestion(
+                            TipoOperacionGestion.CERRAR,
+                            alError = { fallo -> errorOperacion = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(fallo, "No se pudo cerrar la consulta.") }
+                        ) {
+                            cl.duoc.mastermartini.data.repository.ComunicacionesRemotas(database).cambiarConsulta(consulta.id, true, "Cerrada")
+                            scope.launch { confirmacionCerrar?.mostrarAviso("Consulta cerrada correctamente") }
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = ErrorRojo, disabledContainerColor = ErrorRojo),
+                shape = RoundedCornerShape(13.dp)
+            ) {
+                TextoBotonOperacion("Cerrar consulta", operaciones.contains(TipoOperacionGestion.CERRAR))
             }
         }
     }

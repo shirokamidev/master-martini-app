@@ -257,7 +257,7 @@ fun InquirySubmittedFields(fields: List<Pair<String, String>>) {
 
 @Composable
 fun DetalleSeguimientoInvitado(
-    consulta: cl.duoc.mastermartini.domain.model.SeguimientoConsulta,
+    consulta: cl.duoc.mastermartini.data.remote.SeguimientoConsultaDTO,
     onVolver: () -> Unit
 ) {
     val formatoFecha = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.forLanguageTag("es-CL")) }

@@ -1,5 +1,6 @@
 package cl.duoc.mastermartini.data.repository
 
+import cl.duoc.mastermartini.data.remote.ErrorServicio
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -17,14 +18,19 @@ import cl.duoc.mastermartini.data.local.room.entity.UsuarioEntity
 
 class GestionRepository(
     private val database: BaseDatosAplicacion,
-    private val context: android.content.Context? = null
+    private val context: android.content.Context? = null,
+    private val catalogoRemoto: CatalogoRemoto = CatalogoRemoto()
 ) {
+    private val gestionRemota = GestionRemota(database, context = context)
+    private val remoto = RecursosRemotos()
+    private val comunicaciones = ComunicacionesRemotas(database, context = context)
     private suspend fun permiteTipo(usuarioId: Int, tipo: String): Boolean {
         if (usuarioId <= 0) return false
         val aplicacion = context ?: return true
         val preferencias = PreferenciasUsuario(aplicacion)
         return when (tipo) {
             TipoNotificacion.RESPUESTA -> true
+            TipoNotificacion.FAVORITOS -> false
             TipoNotificacion.INTERESES -> preferencias.obtenerAvisosIntereses(usuarioId).first()
             else -> preferencias.obtenerAvisosNovedades(usuarioId).first()
         }
@@ -44,7 +50,7 @@ class GestionRepository(
     }
 
     val usuarios = combine(database.usuarioDao().obtenerTodos(), database.interesesDao().observarUsuariosIntereses()) { usuarios, relaciones ->
-        usuarios.map { usuario ->
+        usuarios.filter { it.activa }.map { usuario ->
             usuario.apply { interesesContenido = relaciones.filter { it.usuarioId == id }.joinToString(", ") { it.nombre } }
         }
     }
@@ -59,13 +65,26 @@ class GestionRepository(
     fun notificaciones(usuarioId: Int) = database.notificacionDao().observar(usuarioId)
     suspend fun buscarContenidoTecnico(id: Int) = database.contenidoTecnicoDao().obtenerPorId(id)
 
+    suspend fun guardarFotoPerfil(usuarioId: Int, ruta: String): String {
+        val usuario = database.usuarioDao().obtenerPorId(usuarioId)
+            ?: throw ErrorServicio("No se encontró el usuario.")
+        val perfil = gestionRemota.buscar("perfiles", "correo", usuario.email)
+            ?: throw ErrorServicio("No se encontró el perfil.")
+        val imagen = gestionRemota.publicarArchivo(ruta)
+        perfil.addProperty("imagenUri", imagen)
+        remoto.guardar("perfiles", perfil, perfil.idMongo())
+        return cl.duoc.mastermartini.data.remote.ArchivoRemoto.publica(imagen)
+    }
+
     suspend fun guardarCategoria(categoria: CategoriaRecetaEntity): Long {
+        gestionRemota.categoria("categorias-recetas", categoria.nombre)
         val id = database.categoriaRecetaDao().guardar(categoria)
         if (id > 0) SincronizadorCategoriasSeguidas.sincronizar(database)
         return id
     }
     suspend fun buscarCategoria(nombre: String) = database.categoriaRecetaDao().buscarPorNombre(nombre)
     suspend fun actualizarCategoria(categoria: CategoriaRecetaEntity, nombre: String): Boolean {
+        gestionRemota.categoria("categorias-recetas", nombre, categoria.nombre)
         val actualizada = database.withTransaction {
             val filas = database.categoriaRecetaDao().actualizarNombre(categoria.id, nombre)
             if (filas > 0 && categoria.nombre != nombre) {
@@ -77,19 +96,86 @@ class GestionRepository(
         return actualizada
     }
     suspend fun eliminarCategoria(id: Int) {
+        val categoria = categoriasReceta.first().firstOrNull { it.id == id } ?: throw ErrorServicio("Categoría inexistente.")
+        gestionRemota.eliminarCategoria("categorias-recetas", categoria.nombre)
         database.categoriaRecetaDao().eliminar(id)
         SincronizadorCategoriasSeguidas.sincronizar(database)
     }
-    suspend fun guardarReceta(receta: RecetaEntity) = database.recetaDao().guardar(receta)
-    suspend fun eliminarReceta(id: Int) = database.recetaDao().eliminar(id)
+    suspend fun guardarReceta(receta: RecetaEntity) = gestionRemota.guardarReceta(receta)
+    suspend fun eliminarReceta(id: Int) {
+        gestionRemota.eliminar("recetas", id)
+        database.recetaDao().eliminar(id)
+    }
     suspend fun buscarProductoPorSku(sku: String) = database.productoDao().buscarPorSku(sku)
-    suspend fun guardarProducto(producto: ProductoEntity) = database.productoDao().guardar(producto)
+    suspend fun guardarProducto(producto: ProductoEntity): Long {
+        val anterior = if (producto.id > 0) database.productoDao().obtenerPorId(producto.id) else null
+        if (producto.id > 0 && anterior == null) {
+            throw ErrorServicio("No se encontró el producto.")
+        }
+        val identificadores = database.identificadorRemotoDao()
+        val idRemoto = identificadores.buscarLocal("productos", producto.id)?.idRemoto
+        val imagen = gestionRemota.publicarArchivo(producto.imagenUri)
+        val guardado = catalogoRemoto.guardarProducto(producto.copy(imagenUri = imagen), anterior?.sku, idRemoto)
+        val remoto = guardado.idMongo()
+        return database.withTransaction {
+            val resultado = database.productoDao().guardar(producto.copy(imagenUri = cl.duoc.mastermartini.data.remote.ArchivoRemoto.publica(imagen)))
+            val local = if (producto.id > 0) producto.id else resultado.toInt()
+            if (identificadores.buscarRemoto("productos", remoto) == null) {
+                identificadores.guardar(cl.duoc.mastermartini.data.local.room.entity.IdentificadorRemotoEntity("productos", remoto, local))
+            }
+            local.toLong()
+        }
+    }
     suspend fun eliminarProducto(id: Int) {
-        database.productoEmpresaDao().desvincularProducto(id)
-        database.productoDao().eliminar(id)
+        val producto = database.productoDao().obtenerPorId(id)
+            ?: throw ErrorServicio("No se encontró el producto.")
+        val identificadores = database.identificadorRemotoDao()
+        val remoto = identificadores.buscarLocal("productos", id)?.idRemoto
+        catalogoRemoto.eliminarProducto(producto.sku, remoto)
+        database.withTransaction {
+            database.productoEmpresaDao().desvincularProducto(id)
+            database.productoDao().eliminar(id)
+            if (remoto != null) {
+                identificadores.eliminar("productos", remoto)
+            }
+        }
     }
     suspend fun guardarUsuario(usuario: UsuarioEntity): Long {
-        return database.usuarioDao().guardarUsuario(usuario)
+        val anterior = if (usuario.id > 0) database.usuarioDao().obtenerPorId(usuario.id) else null
+        if (anterior != null && (!anterior.email.equals(usuario.email, true) || anterior.tipoCuenta != usuario.tipoCuenta)) {
+            throw ErrorServicio("El correo y el rol de una cuenta existente no se pueden modificar.")
+        }
+        val cuenta = remoto.listar("cuentas").firstOrNull { it.texto("correo").equals(usuario.email, true) }
+        val perfil = remoto.listar("perfiles").firstOrNull { it.texto("correo").equals(usuario.email, true) }
+        val datosCuenta = com.google.gson.JsonObject().apply {
+            addProperty("correo", usuario.email)
+            addProperty("nombre", usuario.nombre)
+            addProperty("rol", usuario.tipoCuenta)
+            if (usuario.password.isNotBlank()) {
+                addProperty("clave", usuario.password)
+            }
+        }
+        if (cuenta?.texto("activa") == "false") {
+            throw ErrorServicio("La cuenta está desactivada.")
+        }
+        if (anterior == null && cuenta != null && perfil != null) {
+            throw ErrorServicio("Este correo ya está registrado.")
+        }
+        if (cuenta == null || perfil != null) {
+            remoto.guardar("cuentas", datosCuenta, cuenta?.idMongo())
+        }
+        val datos = gestionRemota.datos(usuario).apply {
+            remove("password")
+            remove("esSesionActiva")
+            remove("activa")
+            remove("interesesContenido")
+            addProperty("usuarioId", usuario.email)
+            addProperty("correo", usuario.email)
+            addProperty("nombre", usuario.nombre)
+            addProperty("comuna", usuario.comuna)
+        }
+        remoto.guardar("perfiles", datos, perfil?.idMongo())
+        return database.usuarioDao().guardarUsuario(usuario.copy(password = ""))
     }
     suspend fun buscarPorEmail(email: String) = database.usuarioDao().buscarPorEmail(email)
     suspend fun esEmpresaRegistrada(empresaId: Int): Boolean {
@@ -101,31 +187,54 @@ class GestionRepository(
         return database.usuarioDao().buscarPorRutNormalizado(normalizado)
     }
     suspend fun eliminarUsuario(id: Int) {
-        database.withTransaction {
-            database.productoEmpresaDao().desvincularEmpresa(id)
-            database.puntoVentaDao().eliminarPorEmpresa(id)
-            database.favoritoDao().eliminarPorUsuario(id)
-            database.notificacionDao().eliminarPorUsuario(id)
-            database.usuarioDao().eliminar(id)
-        }
+        val correo = gestionRemota.correo(id)
+        val cuenta = remoto.listar("cuentas").firstOrNull { it.texto("correo").equals(correo, true) }
+            ?: throw ErrorServicio("No se encontró la cuenta.")
+        remoto.eliminar("cuentas", cuenta.idMongo())
+        database.usuarioDao().marcarActiva(id, false)
     }
-    suspend fun guardarPunto(punto: PuntoVentaEntity) = database.puntoVentaDao().guardar(punto)
-    suspend fun eliminarPunto(punto: PuntoVentaEntity) = database.puntoVentaDao().eliminar(punto)
-    suspend fun vincularProducto(empresaId: Int, productoId: Int) =
-        database.productoEmpresaDao().guardar(ProductoEmpresaEntity(empresaId = empresaId, productoId = productoId))
-    suspend fun guardarOfertaProducto(
-        empresaId: Int,
-        productoId: Int,
-        precioReferencial: Int,
-        observaciones: String
-    ) = database.productoEmpresaDao().guardar(
-        ProductoEmpresaEntity(empresaId = empresaId, productoId = productoId, precioReferencial = precioReferencial, observaciones = observaciones)
-    )
+    suspend fun guardarPunto(punto: PuntoVentaEntity): Long {
+        val datos = gestionRemota.datos(punto)
+        datos.addProperty("empresaId", gestionRemota.correo(punto.empresaId))
+        datos.addProperty("comuna", punto.comuna)
+        val remoto = gestionRemota.guardar("puntos-venta", punto.id, datos)
+        val resultado = database.puntoVentaDao().guardar(punto)
+        val local = if (punto.id > 0) punto.id else resultado.toInt()
+        gestionRemota.vincular("puntos-venta", remoto, local)
+        return local.toLong()
+    }
+    suspend fun eliminarPunto(punto: PuntoVentaEntity) {
+        gestionRemota.eliminar("puntos-venta", punto.id)
+        database.puntoVentaDao().eliminar(punto)
+    }
+    suspend fun vincularProducto(empresaId: Int, productoId: Int) = guardarOfertaProducto(empresaId, productoId, 0, "")
 
-    suspend fun desvincularProducto(empresaId: Int, productoId: Int) =
+    suspend fun guardarOfertaProducto(empresaId: Int, productoId: Int, precioReferencial: Int, observaciones: String) {
+        val correo = gestionRemota.correo(empresaId)
+        val producto = gestionRemota.id("productos", productoId)
+        val existente = remoto.listar("productos-empresas").firstOrNull { it.texto("empresaId") == correo && it.texto("productoId") == producto }
+        val datos = com.google.gson.JsonObject().apply {
+            addProperty("empresaId", correo)
+            addProperty("productoId", producto)
+            addProperty("empresaCorreo", correo)
+            addProperty("productoSku", database.productoDao().obtenerPorId(productoId)?.sku)
+            addProperty("precioReferencial", precioReferencial)
+            addProperty("observaciones", observaciones)
+        }
+        remoto.guardar("productos-empresas", datos, existente?.idMongo())
+        database.productoEmpresaDao().guardar(ProductoEmpresaEntity(empresaId = empresaId, productoId = productoId, precioReferencial = precioReferencial, observaciones = observaciones))
+    }
+
+    suspend fun desvincularProducto(empresaId: Int, productoId: Int) {
+        val correo = gestionRemota.correo(empresaId)
+        val producto = gestionRemota.id("productos", productoId)
+        val existente = remoto.listar("productos-empresas").firstOrNull { it.texto("empresaId") == correo && it.texto("productoId") == producto }
+            ?: throw ErrorServicio("Relación inexistente.")
+        remoto.eliminar("productos-empresas", existente.idMongo())
         database.productoEmpresaDao().quitar(empresaId, productoId)
+    }
     suspend fun notificarGeneral(titulo: String, descripcion: String, rutaDestino: String = "") {
-        val id = database.notificacionDao().guardar(
+        val id = comunicaciones.notificar(null,
             NotificacionEntity(usuarioId = null, titulo = titulo, descripcion = descripcion, tipo = TipoNotificacion.NOVEDADES, rutaDestino = rutaDestino)
         )
         val usuario = database.usuarioDao().obtenerUsuario().first()
@@ -141,11 +250,11 @@ class GestionRepository(
         tipo: String = TipoNotificacion.NOVEDADES,
         rutaDestino: String = ""
     ) {
-        if (!permiteTipo(usuarioId, tipo)) return
-        val id = database.notificacionDao().guardar(
+        if (tipo == TipoNotificacion.FAVORITOS) return
+        val id = comunicaciones.notificar(usuarioId,
             NotificacionEntity(usuarioId = usuarioId, titulo = titulo, descripcion = descripcion, tipo = tipo, rutaDestino = rutaDestino)
         )
-        mostrarAvisoSistema(usuarioId, id, titulo, descripcion)
+        if (permiteTipo(usuarioId, tipo)) mostrarAvisoSistema(usuarioId, id, titulo, descripcion)
     }
 
     suspend fun notificarPorInteres(
@@ -169,7 +278,22 @@ class GestionRepository(
             }
         }
     }
-    suspend fun marcarNotificacionesLeidas(usuarioId: Int) = database.notificacionDao().marcarLeidas(usuarioId)
-    suspend fun eliminarNotificacion(usuarioId: Int, id: Int) = database.notificacionDao().ocultarParaUsuario(usuarioId, id)
-    suspend fun eliminarNotificaciones(usuarioId: Int) = database.notificacionDao().ocultarTodasParaUsuario(usuarioId)
+    suspend fun marcarNotificacionesLeidas(usuarioId: Int) {
+        for (aviso in notificaciones(usuarioId).first()) {
+            comunicaciones.lectura(usuarioId, aviso.id, true, false)
+        }
+        database.notificacionDao().marcarLeidas(usuarioId)
+    }
+    suspend fun eliminarNotificacion(usuarioId: Int, id: Int) {
+        comunicaciones.lectura(usuarioId, id, false, true)
+        database.notificacionDao().ocultarParaUsuario(usuarioId, id)
+        context?.let { cl.duoc.mastermartini.data.notification.EmisorNotificacionesLocales(it).cancelar(id) }
+    }
+    suspend fun eliminarNotificaciones(usuarioId: Int) {
+        for (aviso in notificaciones(usuarioId).first()) {
+            comunicaciones.lectura(usuarioId, aviso.id, false, true)
+            context?.let { cl.duoc.mastermartini.data.notification.EmisorNotificacionesLocales(it).cancelar(aviso.id) }
+        }
+        database.notificacionDao().ocultarTodasParaUsuario(usuarioId)
+    }
 }

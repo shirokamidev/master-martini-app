@@ -96,7 +96,7 @@ import cl.duoc.mastermartini.data.local.room.entity.ValoracionProductoEntity
         ValoracionContenidoTecnicoEntity::class,
         IdentificadorRemotoEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class BaseDatosAplicacion : RoomDatabase() {
@@ -137,6 +137,23 @@ abstract class BaseDatosAplicacion : RoomDatabase() {
             }
         }
 
+        private val MIGRACION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TEMP TABLE respuesta_consulta_invitado_respaldo AS SELECT id, consultaId, administradorId, texto, fecha FROM respuesta_consulta_invitado")
+                db.execSQL("DROP TABLE respuesta_consulta_invitado")
+                db.execSQL("CREATE TABLE consulta_invitado_nueva (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, contactoId INTEGER NOT NULL, asunto TEXT NOT NULL, actividad TEXT NOT NULL, mensaje TEXT NOT NULL, fecha INTEGER NOT NULL, estado TEXT NOT NULL, FOREIGN KEY(contactoId) REFERENCES contacto_invitado(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("INSERT INTO consulta_invitado_nueva (id, contactoId, asunto, actividad, mensaje, fecha, estado) SELECT id, contactoId, asunto, actividad, mensaje, fecha, estado FROM consulta_invitado")
+                db.execSQL("DROP TABLE consulta_invitado")
+                db.execSQL("ALTER TABLE consulta_invitado_nueva RENAME TO consulta_invitado")
+                db.execSQL("CREATE INDEX index_consulta_invitado_contactoId ON consulta_invitado (contactoId)")
+                db.execSQL("CREATE TABLE respuesta_consulta_invitado (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, consultaId INTEGER NOT NULL, administradorId INTEGER NOT NULL, texto TEXT NOT NULL, fecha INTEGER NOT NULL, FOREIGN KEY(consultaId) REFERENCES consulta_invitado(id) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(administradorId) REFERENCES usuario(id) ON UPDATE NO ACTION ON DELETE RESTRICT)")
+                db.execSQL("INSERT INTO respuesta_consulta_invitado (id, consultaId, administradorId, texto, fecha) SELECT id, consultaId, administradorId, texto, fecha FROM respuesta_consulta_invitado_respaldo")
+                db.execSQL("CREATE INDEX index_respuesta_consulta_invitado_consultaId ON respuesta_consulta_invitado (consultaId)")
+                db.execSQL("CREATE INDEX index_respuesta_consulta_invitado_administradorId ON respuesta_consulta_invitado (administradorId)")
+                db.execSQL("DROP TABLE respuesta_consulta_invitado_respaldo")
+            }
+        }
+
         @Volatile
         private var INSTANCE: BaseDatosAplicacion? = null
 
@@ -147,7 +164,7 @@ abstract class BaseDatosAplicacion : RoomDatabase() {
                     BaseDatosAplicacion::class.java,
                     "master_martini"
                 )
-                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3)
+                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4)
                     .addCallback(CallbackBaseDatos(context.applicationContext))
                     .build()
                 INSTANCE = instance
