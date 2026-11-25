@@ -3,7 +3,6 @@ package cl.duoc.mastermartini.data.notification
 import android.content.Context
 import cl.duoc.mastermartini.data.local.datastore.PreferenciasUsuario
 import cl.duoc.mastermartini.data.local.room.BaseDatosAplicacion
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 class DespachadorNotificacionesPendientes(context: Context) {
@@ -19,6 +18,7 @@ class DespachadorNotificacionesPendientes(context: Context) {
         val habilitados = mutableListOf<cl.duoc.mastermartini.data.local.room.entity.NotificacionEntity>()
         for (aviso in pendientes) {
             val activada = when (aviso.tipo) {
+                TipoNotificacion.FAVORITOS -> false
                 TipoNotificacion.INTERESES -> preferences.obtenerAvisosIntereses(usuarioId).first()
                 TipoNotificacion.NOVEDADES -> preferences.obtenerAvisosNovedades(usuarioId).first()
                 else -> true
@@ -26,11 +26,11 @@ class DespachadorNotificacionesPendientes(context: Context) {
             if (activada) habilitados.add(aviso)
         }
         if (preferences.sesionActivaId.first() != usuarioId) return
-        val avisosDeEstaSesion = database.notificacionDao().reservarNotificaciones(usuarioId, habilitados)
-        for (aviso in avisosDeEstaSesion) {
+        for (aviso in habilitados) {
             if (preferences.sesionActivaId.first() != usuarioId) return
+            if (database.notificacionDao().siguePendiente(usuarioId, aviso.id) == 0) continue
             if (!sender.show(aviso.id, aviso.titulo, aviso.descripcion)) return
-            delay(2300)
+            database.notificacionDao().registrarEntregaSistema(usuarioId, aviso)
         }
     }
 }

@@ -6,34 +6,7 @@ import cl.duoc.mastermartini.data.local.room.entity.NotificacionEntity
 import cl.duoc.mastermartini.data.notification.TipoNotificacion
 
 object ComunicacionesIniciales {
-    suspend fun cargarConsultaInvitada(database: BaseDatosAplicacion) {
-        val administrador = database.usuarioDao().buscarPorEmail("benjamin.aliste@mastermartini.cl") ?: return
-        database.withTransaction {
-            val dao = database.consultaInvitadoDao()
-            val codigo = "D3A0B2C4E6F819203A4B5C6D"
-            if (dao.buscarPorCodigo(codigo) == null) {
-                val contactoId = dao.guardarContacto(cl.duoc.mastermartini.data.local.room.entity.ContactoInvitadoEntity(
-                    primerNombre = "Camila", segundoNombre = "Isabel", primerApellido = "Contreras",
-                    segundoApellido = "Mella", correo = "camila.contreras@dulcearrayan.cl", telefono = "+56968423715",
-                    razonSocial = "Pastelería Dulce Arrayán SpA", codigoPostal = "7750000",
-                    region = "Región Metropolitana de Santiago", comunicaciones = true
-                )).toInt()
-                val consultaId = dao.guardarConsulta(cl.duoc.mastermartini.data.local.room.entity.ConsultaInvitadoEntity(
-                    contactoId = contactoId, asunto = "Información de productos", actividad = "Pastelería",
-                    mensaje = "Buenos días. Elaboro bombones y tortas para mi emprendimiento en Ñuñoa. Quisiera conocer el formato de la cobertura Caravella Dark Disc 60% y saber dónde puedo consultar distribuidores para comprarla.",
-                    fecha = 1793129220000L, estado = "Respondida", codigo = codigo
-                )).toInt()
-                dao.guardarRespuesta(cl.duoc.mastermartini.data.local.room.entity.RespuestaConsultaInvitadoEntity(
-                    consultaId = consultaId, administradorId = administrador.id,
-                    texto = "Estimada Camila, la cobertura Caravella Dark Disc 60% figura en nuestro catálogo en caja de 10 unidades de 1 kg. Puedes revisar su ficha técnica y buscar distribuidores en la sección Puntos de venta. Te recomendamos confirmar directamente con el distribuidor la disponibilidad y las condiciones de compra. Saludos cordiales.",
-                    fecha = 1793133720000L
-                ))
-            }
-        }
-    }
-
     suspend fun cargar(database: BaseDatosAplicacion) {
-        cargarConsultaInvitada(database)
         val persona = database.usuarioDao().buscarPorEmail("matias.reyes@tallerlavina.cl")
         val empresa = database.usuarioDao().buscarPorEmail("contacto@pasteleriabellaitalia.cl")
         database.withTransaction {

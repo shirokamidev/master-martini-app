@@ -58,10 +58,13 @@ internal fun GestionConsultas() {
     var seleccionadaId by remember { mutableStateOf<Int?>(null) }
     var invitadaSeleccionadaId by remember { mutableStateOf<Int?>(null) }
     var busqueda by remember { mutableStateOf("") }
-    var enviando by remember { mutableStateOf(false) }
-    var cerrando by remember { mutableStateOf(false) }
-    var confirmaciones by remember { mutableStateOf(0) }
-    var errorOperacion by remember { mutableStateOf("") }
+    val operaciones by EstadoOperacionesGestion.operaciones.collectAsState()
+    var errorOperacion by remember(seleccionadaId) { mutableStateOf("") }
+    var enviosConfirmados by remember(seleccionadaId) { mutableStateOf(0) }
+    val mensajeContacto by viewModel.mensaje.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(seleccionadaId) {
+        viewModel.limpiarMensaje()
+    }
     val seleccionada = consultas.firstOrNull { it.id == seleccionadaId }
     val invitadaSeleccionada = invitadas.firstOrNull { it.id == invitadaSeleccionadaId }
     if (invitadaSeleccionada != null) {
@@ -113,66 +116,66 @@ internal fun GestionConsultas() {
             },
             administrador = true,
             mostrarVolver = false,
-            procesandoEnvio = enviando,
-            procesandoCierre = cerrando,
+            procesandoEnvio = operaciones.contains(TipoOperacionGestion.RESPONDER),
+            procesandoCierre = operaciones.contains(TipoOperacionGestion.CERRAR),
             esperarConfirmacion = true,
-            enviosConfirmados = confirmaciones,
-            errorOperacion = errorOperacion,
+            enviosConfirmados = enviosConfirmados,
+            errorOperacion = errorOperacion.ifBlank { mensajeContacto },
             onVolver = { seleccionadaId = null },
             onEnviar = { texto ->
                 val adminId = usuarioActual?.id
-                if (adminId != null && adminId > 0 && usuarioActual?.tipoCuenta == "ADMIN" && !enviando && !cerrando) {
-                    enviando = true
+                if (adminId != null && adminId > 0 && EstadoOperacionesGestion.operaciones.value.isEmpty()) {
                     errorOperacion = ""
-                    scope.launch {
-                        try {
+                    viewModel.limpiarMensaje()
+                    scope.lanzarOperacionGestion(
+                        TipoOperacionGestion.RESPONDER,
+                        alError = { fallo -> errorOperacion = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(fallo, "No se pudo enviar la respuesta.") }
+                    ) {
                         if (viewModel.guardarSeguimiento(seleccionada.id, adminId, texto, true)) {
-                            confirmaciones += 1
-                            GestionRepository(base, contexto).notificar(
+                            enviosConfirmados++
+                            try {
+                                GestionRepository(base, contexto).notificar(
                                 seleccionada.usuarioId,
                                 "Respuesta a tu consulta",
                                 "${seleccionada.asunto}: $texto",
                                 TipoNotificacion.RESPUESTA,
                                 cl.duoc.mastermartini.ui.navigation.Screen.Contacto.crearRuta(seleccionada.id)
-                            )
+                                )
+                            } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                                throw cancelacion
+                            } catch (fallo: Exception) {
+                                errorOperacion = "La respuesta se guardó, pero no se pudo enviar la notificación."
+                            }
                         } else {
-                            errorOperacion = viewModel.mensaje.value.ifBlank { "La consulta no admite más mensajes." }
-                        }
-                        } catch (cancelacion: kotlinx.coroutines.CancellationException) {
-                            throw cancelacion
-                        } catch (error: Exception) {
-                            android.util.Log.e("Consultas", "Error al responder", error)
-                            errorOperacion = "No se pudo completar la respuesta en este dispositivo."
-                        } finally {
-                            enviando = false
+                            errorOperacion = viewModel.mensaje.value.ifBlank {
+                                "La consulta ya no está disponible para responder. Actualiza el listado y comprueba su estado."
+                            }
                         }
                     }
                 }
             },
             onCerrar = {
                 confirmacionCerrar?.solicitar("cerrar-consulta:${seleccionada.id}", seleccionada.asunto) {
-                if (!cerrando && !enviando && usuarioActual?.tipoCuenta == "ADMIN") {
-                cerrando = true
                 errorOperacion = ""
-                scope.launch {
-                    try {
+                scope.lanzarOperacionGestion(
+                    TipoOperacionGestion.CERRAR,
+                    alError = { fallo -> errorOperacion = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(fallo, "No se pudo cerrar la consulta.") }
+                ) {
                     viewModel.cerrar(seleccionada.id)
-                    GestionRepository(base, contexto).notificar(
+                    try {
+                        GestionRepository(base, contexto).notificar(
                         seleccionada.usuarioId,
                         "Consulta cerrada",
                         "La consulta «${seleccionada.asunto}» se ha cerrado. Puedes consultar el historial.",
                         TipoNotificacion.RESPUESTA,
                         cl.duoc.mastermartini.ui.navigation.Screen.Contacto.crearRuta(seleccionada.id)
-                    )
+                        )
+                        scope.launch { confirmacionCerrar?.mostrarAviso("Consulta cerrada correctamente") }
                     } catch (cancelacion: kotlinx.coroutines.CancellationException) {
                         throw cancelacion
-                    } catch (error: Exception) {
-                        android.util.Log.e("Consultas", "Error al cerrar consulta", error)
-                        errorOperacion = "No se pudo cerrar la consulta. Inténtalo nuevamente."
-                    } finally {
-                        cerrando = false
+                    } catch (fallo: Exception) {
+                        scope.launch { confirmacionCerrar?.mostrarAviso("Consulta cerrada. No se pudo enviar la notificación.") }
                     }
-                }
                 }
                 }
             }
@@ -187,7 +190,7 @@ internal fun GestionConsultas() {
     val invitadasFiltradas = invitadas.filter { consulta ->
         val contacto = contactos.firstOrNull { it.id == consulta.contactoId }
         val respuesta = respuestasInvitados.lastOrNull { it.consultaId == consulta.id }
-        listOf(consulta.codigo, consulta.asunto, consulta.mensaje, consulta.estado,
+        listOf(consulta.asunto, consulta.mensaje, consulta.estado,
             contacto?.nombreCompleto.orEmpty(), contacto?.correo.orEmpty(),
             respuesta?.texto.orEmpty()).any { it.contains(busqueda.trim(), ignoreCase = true) }
     }

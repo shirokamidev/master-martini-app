@@ -13,6 +13,11 @@ import android.os.Build
 import cl.duoc.mastermartini.MainActivity
 
 class EmisorNotificacionesLocales(private val context: Context) {
+    fun cancelar(id: Int) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.cancel(id)
+    }
+
     fun canShow(): Boolean {
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

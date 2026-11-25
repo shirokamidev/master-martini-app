@@ -105,12 +105,12 @@ fun ContactoScreen(onVolver: () -> Unit, consultaInicialId: Int? = null, recuper
     val errorCodigo by viewModel.errorCodigo.collectAsState()
     val procesando by viewModel.procesando.collectAsState()
     val consultando by viewModel.consultando.collectAsState()
-    var codigoConsulta by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var codigoConsulta by remember { mutableStateOf("") }
     val ultimosMensajes by remember(viewModel) { viewModel.ultimosMensajes() }.collectAsState(initial = emptyList())
     val consultaDatabase = remember(context) { cl.duoc.mastermartini.data.local.room.BaseDatosAplicacion.obtener(context.applicationContext) }
     val usuariosContacto by remember(consultaDatabase) { consultaDatabase.usuarioDao().obtenerTodos() }.collectAsState(initial = emptyList())
     val alcanceContacto = rememberCoroutineScope()
-    var detalleInvitado by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var detalleInvitado by remember { mutableStateOf(false) }
     var consultaDetalleId by remember(consultaInicialId) { mutableStateOf(consultaInicialId) }
     var enviandoSeguimiento by remember { mutableStateOf(false) }
     var enviosConfirmados by remember { mutableStateOf(0) }
@@ -136,20 +136,6 @@ fun ContactoScreen(onVolver: () -> Unit, consultaInicialId: Int? = null, recuper
     var comunicaciones by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var intentoEnvio by remember { mutableStateOf(false) }
-
-    val validacion = when {
-        actividad.isBlank() || solicitud.isBlank() -> "Selecciona tu actividad y el tipo de consulta."
-        !campoCumpleFormato(nombre, "Primer nombre *") || !campoCumpleFormato(primerApellido, "Primer apellido *") -> "Completa tu primer nombre y primer apellido."
-        segundoNombre.isNotBlank() && !campoCumpleFormato(segundoNombre, "Segundo nombre (Opcional)") -> "Revisa tu segundo nombre."
-        segundoApellido.isNotBlank() && !campoCumpleFormato(segundoApellido, "Segundo apellido (Opcional)") -> "Revisa tu segundo apellido."
-        !Patterns.EMAIL_ADDRESS.matcher(correo.trim()).matches() -> "Ingresa un correo electrónico válido."
-        !campoCumpleFormato(telefono, "Teléfono") -> "Revisa el teléfono ingresado."
-        razonSocial.isNotBlank() && !campoCumpleFormato(razonSocial, "Razón social") -> "Revisa la razón social ingresada."
-        codigoPostal.isNotBlank() && !campoCumpleFormato(codigoPostal, "Código postal") -> "Revisa el código postal."
-        contenido.trim().length < 10 -> "El mensaje debe tener al menos 10 caracteres."
-        !privacidad -> "Autoriza el uso de tus datos para gestionar la consulta."
-        else -> ""
-    }
 
     LaunchedEffect(usuario?.id) {
         if (usuario != null) {
@@ -214,10 +200,6 @@ fun ContactoScreen(onVolver: () -> Unit, consultaInicialId: Int? = null, recuper
                             try {
                                 if (viewModel.guardarSeguimiento(consultaDetalle.id, propietario.id, texto, false)) {
                                     enviosConfirmados += 1
-                                    val gestion = cl.duoc.mastermartini.data.repository.GestionRepository(consultaDatabase, context.applicationContext)
-                                    usuariosContacto.filter { it.tipoCuenta == "ADMIN" }.forEach { administrador ->
-                                        gestion.notificar(administrador.id, "Nuevo seguimiento de consulta", "${propietario.nombre}: ${consultaDetalle.asunto}", cl.duoc.mastermartini.data.notification.TipoNotificacion.RESPUESTA, "gestion?seccion=Consultas")
-                                    }
                                 } else {
                                     errorOperacion = viewModel.mensaje.value.ifBlank { "La consulta no admite más mensajes." }
                                 }
@@ -238,7 +220,7 @@ fun ContactoScreen(onVolver: () -> Unit, consultaInicialId: Int? = null, recuper
                             } catch (cancelacion: kotlinx.coroutines.CancellationException) {
                                 throw cancelacion
                             } catch (error: Exception) {
-                                errorOperacion = "No se pudo quitar la consulta de tu historial."
+                                errorOperacion = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo quitar la consulta de tu historial.")
                             } finally {
                                 ocultandoId = null
                             }
@@ -294,7 +276,7 @@ fun ContactoScreen(onVolver: () -> Unit, consultaInicialId: Int? = null, recuper
                                 SelectorContacto(
                                     "Tipo de actividad *", actividad,
                                     listOf("Panadería", "Pastelería", "Chocolatería", "Heladería", "Restauración", "Emprendimiento"),
-                                    intentoEnvio, habilitado = !procesando
+                                    intentoEnvio
                                 ) { actividad = it }
                             }
                             Box(modifier = Modifier.fillMaxWidth(anchoCampo)) {
@@ -304,25 +286,24 @@ fun ContactoScreen(onVolver: () -> Unit, consultaInicialId: Int? = null, recuper
                                 SelectorContacto(
                                     "Tipo de solicitud *", solicitud,
                                     listOf("Información de productos", "Cursos y capacitaciones", "Recetas", "Distribución", "Otra consulta"),
-                                    intentoEnvio, habilitado = !procesando
+                                    intentoEnvio
                                 ) { solicitud = it }
                                 }
                             }
-                            CampoContacto("Primer nombre *", nombre, { nombre = it.take(40); error = "" }, Icons.Default.Person, anchoCampo, mostrarValidacion = intentoEnvio, habilitado = !procesando)
-                            CampoContacto("Segundo nombre (Opcional)", segundoNombre, { segundoNombre = it.take(40); error = "" }, Icons.Default.Person, anchoCampo, mostrarValidacion = intentoEnvio, habilitado = !procesando)
-                            CampoContacto("Primer apellido *", primerApellido, { primerApellido = it.take(40); error = "" }, Icons.Default.Person, anchoCampo, mostrarValidacion = intentoEnvio, habilitado = !procesando)
-                            CampoContacto("Segundo apellido (Opcional)", segundoApellido, { segundoApellido = it.take(40); error = "" }, Icons.Default.Person, anchoCampo, mostrarValidacion = intentoEnvio, habilitado = !procesando)
-                            CampoContacto("Correo electrónico *", correo, { correo = it.take(100) ; error = "" }, Icons.Default.Email, anchoCampo, mostrarValidacion = intentoEnvio, habilitado = !procesando)
-                            CampoContacto("Teléfono *", telefono, { telefono = it.filter { caracter -> caracter.isDigit() || caracter == '+' }.take(12); error = "" }, Icons.Default.Phone, anchoCampo, mostrarValidacion = intentoEnvio, habilitado = !procesando)
-                            CampoContacto("Razón social (Opcional)", razonSocial, { razonSocial = it.take(80) ; error = "" }, Icons.Default.Business, anchoCampo, mostrarValidacion = intentoEnvio, habilitado = !procesando)
-                            CampoContacto("Código postal (Opcional)", codigoPostal, { codigoPostal = it.filter { caracter -> caracter.isDigit() }.take(7); error = "" }, Icons.Default.Place, anchoCampo, mostrarValidacion = intentoEnvio, habilitado = !procesando)
+                            CampoContacto("Primer nombre *", nombre, { nombre = it.take(40); error = "" }, Icons.Default.Person, anchoCampo, mostrarValidacion = intentoEnvio)
+                            CampoContacto("Segundo nombre (Opcional)", segundoNombre, { segundoNombre = it.take(40); error = "" }, Icons.Default.Person, anchoCampo, mostrarValidacion = intentoEnvio)
+                            CampoContacto("Primer apellido *", primerApellido, { primerApellido = it.take(40); error = "" }, Icons.Default.Person, anchoCampo, mostrarValidacion = intentoEnvio)
+                            CampoContacto("Segundo apellido (Opcional)", segundoApellido, { segundoApellido = it.take(40); error = "" }, Icons.Default.Person, anchoCampo, mostrarValidacion = intentoEnvio)
+                            CampoContacto("Correo electrónico *", correo, { correo = it.take(100) ; error = "" }, Icons.Default.Email, anchoCampo, mostrarValidacion = intentoEnvio)
+                            CampoContacto("Teléfono *", telefono, { telefono = it.filter { caracter -> caracter.isDigit() || caracter == '+' }.take(12); error = "" }, Icons.Default.Phone, anchoCampo, mostrarValidacion = intentoEnvio)
+                            CampoContacto("Razón social (Opcional)", razonSocial, { razonSocial = it.take(80) ; error = "" }, Icons.Default.Business, anchoCampo, mostrarValidacion = intentoEnvio)
+                            CampoContacto("Código postal (Opcional)", codigoPostal, { codigoPostal = it.filter { caracter -> caracter.isDigit() }.take(7); error = "" }, Icons.Default.Place, anchoCampo, mostrarValidacion = intentoEnvio)
                             Box(modifier = Modifier.fillMaxWidth(anchoCampo)) {
-                                SelectorContacto("Región (Opcional)", region, cl.duoc.mastermartini.domain.model.UbicacionesLocales.regiones, false, habilitado = !procesando) { region = it }
+                                SelectorContacto("Región (Opcional)", region, cl.duoc.mastermartini.domain.model.UbicacionesLocales.regiones, false) { region = it }
                             }
                         }
                         cl.duoc.mastermartini.ui.design.foundations.EtiquetaFormulario("Mensaje *")
                         OutlinedTextField(
-                            enabled = !procesando,
                             value = contenido,
                             onValueChange = { contenido = it.take(400); error = "" },
                             placeholder = { Text("Escribe tu consulta") },
@@ -338,22 +319,20 @@ fun ContactoScreen(onVolver: () -> Unit, consultaInicialId: Int? = null, recuper
                         ConsentimientoContacto(
                             privacidad, { privacidad = it },
                             "Autorizo el uso de mis datos para gestionar esta consulta. *",
-                            if (intentoEnvio && !privacidad) "Debes autorizar el tratamiento de datos." else null,
-                            habilitado = !procesando
+                            if (intentoEnvio && !privacidad) "Debes autorizar el tratamiento de datos." else null
                         )
                         ConsentimientoContacto(
                             comunicaciones, { comunicaciones = it },
-                            "Deseo recibir información sobre productos, recetas, cursos y novedades. (Opcional)",
-                            habilitado = !procesando
+                            "Deseo recibir información sobre productos, recetas, cursos y novedades. (Opcional)"
                         )
                         if (codigoGenerado.isNotBlank()) {
                             Text("Código de consulta", color = VerdePino, fontWeight = FontWeight.Bold)
                             androidx.compose.foundation.text.selection.SelectionContainer {
                                 Text(codigoGenerado, color = VerdePino)
                             }
-                            Text("Guarda este código para consultar el estado y las respuestas de tu solicitud.", color = TextoSecundario)
+                            Text("Guárdalo en un lugar privado para consultar tu respuesta desde cualquier dispositivo.", color = TextoSecundario)
                         }
-                        if (intentoEnvio && validacion.isNotBlank()) {
+                        if (intentoEnvio && error.isNotBlank()) {
                             cl.duoc.mastermartini.ui.components.MensajeFormulario(
                                 cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES,
                                 correcto = false
@@ -364,9 +343,17 @@ fun ContactoScreen(onVolver: () -> Unit, consultaInicialId: Int? = null, recuper
                         }
                         BotonAccion("Enviar consulta", procesando = procesando && !consultando, habilitado = !procesando, onClick = {
                             if (procesando) return@BotonAccion
-                            viewModel.limpiarMensaje()
                             intentoEnvio = true
-                            error = validacion
+                            error = when {
+                                actividad.isBlank() || solicitud.isBlank() -> "Selecciona tu actividad y el tipo de consulta."
+                                nombre.trim().length < 2 || primerApellido.trim().length < 2 -> "Completa tu primer nombre y primer apellido."
+                                !Patterns.EMAIL_ADDRESS.matcher(correo.trim()).matches() -> "Ingresa un correo electrónico válido."
+                                !campoCumpleFormato(telefono, "Teléfono") -> "Revisa el teléfono ingresado."
+                                codigoPostal.isNotBlank() && !campoCumpleFormato(codigoPostal, "Código postal") -> "Revisa el código postal."
+                                contenido.trim().length < 10 -> "El mensaje debe tener al menos 10 caracteres."
+                                !privacidad -> "Autoriza el uso de tus datos para gestionar la consulta."
+                                else -> ""
+                            }
                             if (error.isNotBlank()) {
                                 if (vibracion) haptica.performHapticFeedback(HapticFeedbackType.LongPress)
                             } else {
@@ -472,7 +459,7 @@ fun ContactoScreen(onVolver: () -> Unit, consultaInicialId: Int? = null, recuper
                                     ?: "Fecha no registrada", color = TextoSecundario)
                             }
                             Text("Estado: ${resultadoInvitado.estado}", color = TextoSecundario)
-                            BotonAccion("Ver detalle y seguimiento", habilitado = !procesando, onClick = { detalleInvitado = true })
+                            BotonAccion("Ver detalle y seguimiento", onClick = { detalleInvitado = true })
                         }
                     }
                 }
@@ -528,7 +515,7 @@ fun ContactoScreen(onVolver: () -> Unit, consultaInicialId: Int? = null, recuper
                                             } catch (cancelacion: kotlinx.coroutines.CancellationException) {
                                                 throw cancelacion
                                             } catch (error: Exception) {
-                                                errorOperacion = "No se pudo quitar la consulta de tu historial."
+                                                errorOperacion = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo quitar la consulta de tu historial.")
                                             } finally {
                                                 ocultandoId = null
                                             }
@@ -581,7 +568,7 @@ fun ContactoScreen(onVolver: () -> Unit, consultaInicialId: Int? = null, recuper
                                 } catch (cancelacion: kotlinx.coroutines.CancellationException) {
                                     throw cancelacion
                                 } catch (error: Exception) {
-                                    errorOperacion = "No se pudo quitar todo el historial."
+                                    errorOperacion = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo quitar todo el historial.")
                                 } finally {
                                     ocultandoTodo = false
                                 }
@@ -607,8 +594,7 @@ private fun CampoContacto(
     alCambiar: (String) -> Unit,
     icono: ImageVector?,
     ancho: Float,
-    mostrarValidacion: Boolean = false,
-    habilitado: Boolean = true
+    mostrarValidacion: Boolean = false
 ) {
     val esObligatorio = pista.endsWith(" *")
     val completo = campoCumpleFormato(valor, pista)
@@ -616,7 +602,6 @@ private fun CampoContacto(
     Column(modifier = Modifier.fillMaxWidth(ancho), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         cl.duoc.mastermartini.ui.design.foundations.EtiquetaFormulario(pista)
         OutlinedTextField(
-            enabled = habilitado,
             value = valor,
             onValueChange = alCambiar,
             placeholder = { Text(cl.duoc.mastermartini.ui.design.foundations.referenciaCampoFormulario(pista)) },
@@ -665,7 +650,6 @@ private fun SelectorContacto(
     valor: String,
     opciones: List<String>,
     mostrarValidacion: Boolean = false,
-    habilitado: Boolean = true,
     alSeleccionar: (String) -> Unit
 ) {
     val invalido = mostrarValidacion && pista.endsWith(" *") && valor.isBlank()
@@ -674,7 +658,7 @@ private fun SelectorContacto(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         cl.duoc.mastermartini.ui.design.foundations.EtiquetaFormulario(pista)
         Surface(
-            modifier = Modifier.fillMaxWidth().clickable(enabled = habilitado) { mostrarSelector = true },
+            modifier = Modifier.fillMaxWidth().clickable { mostrarSelector = true },
             shape = RoundedCornerShape(cl.duoc.mastermartini.ui.design.foundations.Dimensiones.radioComun),
             color = CremaTarjeta,
             border = BorderStroke(
@@ -742,8 +726,7 @@ private fun ConsentimientoContacto(
     valor: Boolean,
     alCambiar: (Boolean) -> Unit,
     texto: String,
-    error: String? = null,
-    habilitado: Boolean = true
+    error: String? = null
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
@@ -753,7 +736,6 @@ private fun ConsentimientoContacto(
         ) {
             Checkbox(
                 checked = valor,
-                enabled = habilitado,
                 onCheckedChange = alCambiar,
                 modifier = Modifier.size(Dimensiones.altoCasillaMinimo)
             )
@@ -761,7 +743,7 @@ private fun ConsentimientoContacto(
                 texto,
                 modifier = Modifier.weight(1f)
                     .alinearTextoConCasilla(24.sp, Dimensiones.altoCasillaMinimo)
-                    .clickable(enabled = habilitado) { alCambiar(!valor) },
+                    .clickable { alCambiar(!valor) },
                 lineHeight = EspaciadoLineasTexto.linea24
             )
         }

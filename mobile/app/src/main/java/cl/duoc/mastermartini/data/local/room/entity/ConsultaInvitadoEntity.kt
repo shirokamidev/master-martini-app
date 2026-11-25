@@ -9,7 +9,7 @@ import androidx.room.PrimaryKey
     tableName = "consulta_invitado",
     foreignKeys = [ForeignKey(entity = ContactoInvitadoEntity::class, parentColumns = ["id"],
         childColumns = ["contactoId"], onDelete = ForeignKey.RESTRICT)],
-    indices = [Index(value = ["contactoId"]), Index(value = ["codigo"], unique = true)]
+    indices = [Index(value = ["contactoId"])]
 )
 data class ConsultaInvitadoEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
@@ -18,6 +18,5 @@ data class ConsultaInvitadoEntity(
     val actividad: String,
     val mensaje: String,
     val fecha: Long = System.currentTimeMillis(),
-    val estado: String = "Recibida",
-    val codigo: String = java.util.UUID.randomUUID().toString().replace("-", "").take(24).uppercase()
+    val estado: String = "Recibida"
 )

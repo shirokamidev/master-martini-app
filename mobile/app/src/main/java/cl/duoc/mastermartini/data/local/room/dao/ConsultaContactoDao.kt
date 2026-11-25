@@ -1,7 +1,6 @@
 package cl.duoc.mastermartini.data.local.room.dao
 
 import androidx.room.Dao
-import androidx.room.Insert
 import androidx.room.Query
 import cl.duoc.mastermartini.data.local.room.entity.ConsultaContactoEntity
 import cl.duoc.mastermartini.data.local.room.entity.ConsultaMensajeEntity
@@ -25,7 +24,7 @@ interface ConsultaContactoDao {
     @Query("SELECT * FROM consulta_contacto WHERE id = :consultaId LIMIT 1")
     suspend fun buscarPorId(consultaId: Int): ConsultaContactoEntity?
 
-    @Insert
+    @androidx.room.Upsert
     suspend fun guardarMensaje(mensaje: ConsultaMensajeEntity): Long
 
     @Query("UPDATE consulta_contacto SET estado = 'Respondida' WHERE id = :consultaId AND estado != 'Cerrada'")
@@ -46,6 +45,6 @@ interface ConsultaContactoDao {
     @Query("SELECT COUNT(*) FROM consulta_contacto")
     suspend fun contar(): Int
 
-    @Insert
+    @androidx.room.Upsert
     suspend fun guardar(consulta: ConsultaContactoEntity): Long
 }
