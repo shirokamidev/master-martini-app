@@ -55,8 +55,8 @@ internal fun GestionProductos(datos: DatosGestion, viewModel: GestionViewModel) 
     var imagenQuitada by rememberSaveable { mutableStateOf(false) }
     val avisoGuardado = LocalEstadoAvisoGuardadoGestion.current
     LaunchedEffect(mensaje) {
-        if (formulario && isManagementSaveSuccessful(mensaje)) {
-            avisoGuardado?.mostrar(mensaje, seleccionado?.id?.let { "producto:" + it })
+        if (formulario && (isManagementSaveSuccessful(mensaje) || mensaje == "Producto eliminado.")) {
+            if (mensaje != "Producto eliminado.") avisoGuardado?.mostrar(mensaje, seleccionado?.id?.let { "producto:" + it })
             busqueda = ""
             formulario = false
         }
@@ -163,8 +163,7 @@ internal fun GestionProductos(datos: DatosGestion, viewModel: GestionViewModel) 
                 BotonEliminarEdicionGestion(
                     clave = "producto:${producto.id}", titulo = producto.nombre,
                     etiqueta = "Eliminar producto",
-                    alEliminar = { viewModel.eliminarProducto(datos.cuenta, producto.id) },
-                    alSalir = { formulario = false }
+                    alEliminar = { viewModel.eliminarProducto(datos.cuenta, producto.id) }
                 )
             }
             BotonCancelarGestion { formulario = false }

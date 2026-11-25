@@ -1,7 +1,6 @@
 package cl.duoc.mastermartini.presentation.gestion
 
 import android.content.Intent
-import cl.duoc.mastermartini.R
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +48,7 @@ internal fun FormularioContenidoTecnico(
     var nivel by rememberSaveable(original) { mutableStateOf(original?.dificultad ?: "Básica") }
     var imagen by rememberSaveable(original) { mutableStateOf(original?.imagenUri ?: "") }
     var video by rememberSaveable(original) { mutableStateOf(original?.videoUri ?: "") }
-    var videoQuitado by rememberSaveable(original) { mutableStateOf(false) }
+
     var contenidoDetallado by rememberSaveable(original) { mutableStateOf(original?.contenidoDetallado ?: "") }
     var cantidadModulos by rememberSaveable(original) { mutableStateOf("6") }
     val imagenGaleria = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -68,7 +67,7 @@ internal fun FormularioContenidoTecnico(
             } catch (_: SecurityException) {
             }
             video = uri.toString()
-            videoQuitado = false
+
         }
     }
     if (selectorCategoria) {
@@ -92,7 +91,9 @@ internal fun FormularioContenidoTecnico(
     PanelGestion {
         CampoEntradaTexto("Título *", titulo, { titulo = it; onCampoCambiado("titulo") }, 100, errores["titulo"], valido = titulo.trim().length in 5..100)
         SelectorCategoriasGestion("Categoría", categoria) { selectorCategoria = true }
-        if (categoriasDisponibles.isEmpty()) Text("Crea una categoría desde «Ver categorías» antes de publicar.")
+        if (categoriasDisponibles.isEmpty()) {
+            Text("Crea una categoría desde «Ver categorías» antes de publicar.", color = cl.duoc.mastermartini.ui.theme.TextoSecundario)
+        }
         if (errores["categoria"] != null) Text(errores["categoria"] ?: "", color = cl.duoc.mastermartini.ui.theme.ErrorRojo)
         CampoEntradaTexto("Descripción *", descripcion, { descripcion = it; onCampoCambiado("descripcion") }, 1000, errores["descripcion"], 4, valido = descripcion.trim().length in 20..1000)
         if (tipo == "VIDEO") {
@@ -120,9 +121,10 @@ internal fun FormularioContenidoTecnico(
         Text("Nivel de dificultad *")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(listOf("Básica", "Media", "Avanzada")) { opcion ->
-                OpcionSeleccion(selected = nivel == opcion, onClick = { nivel = opcion }, label = { Text(opcion) })
+                OpcionSeleccion(selected = nivel == opcion, onClick = { nivel = opcion; onCampoCambiado("nivel") }, label = { Text(opcion) })
             }
         }
+        if (errores["nivel"] != null) Text(errores["nivel"] ?: "", color = cl.duoc.mastermartini.ui.theme.ErrorRojo)
         Text("Imagen del contenido (Opcional)")
         BotonSecundarioGestion(
             onClick = { imagenGaleria.launch(arrayOf("image/*")) },
@@ -143,22 +145,20 @@ internal fun FormularioContenidoTecnico(
             onClick = { videoGaleria.launch(arrayOf("video/*")) },
             modifier = Modifier.fillMaxWidth().heightIn(min = Dimensiones.altoBotonMinimo), shape = RoundedCornerShape(Dimensiones.radioBoton)
         ) { Text("Elegir video", color = androidx.compose.ui.graphics.Color.White) }
-        val vistaVideo = if (video.isNotBlank()) video else if (original != null && tipo == "VIDEO" && !videoQuitado) {
-            "android.resource://${context.packageName}/${R.raw.video_ejemplo}"
-        } else ""
+        val vistaVideo = video
         if (vistaVideo.isNotBlank()) {
             cl.duoc.mastermartini.ui.components.MediaPreviewVideo(
                 uri = vistaVideo,
                 descripcion = "Video del contenido",
                 modifier = Modifier.fillMaxWidth().height(156.dp)
             )
-            BotonSecundarioGestion(onClick = { confirmacionQuitar?.solicitar("quitar:video-tecnico", "el video") { video = ""; videoQuitado = true } }, modifier = Modifier.fillMaxWidth().heightIn(min = Dimensiones.altoBotonMinimo), shape = RoundedCornerShape(Dimensiones.radioBoton), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = cl.duoc.mastermartini.ui.theme.RojoEliminar)) {
+            BotonSecundarioGestion(onClick = { confirmacionQuitar?.solicitar("quitar:video-tecnico", "el video") { video = "" } }, modifier = Modifier.fillMaxWidth().heightIn(min = Dimensiones.altoBotonMinimo), shape = RoundedCornerShape(Dimensiones.radioBoton), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = cl.duoc.mastermartini.ui.theme.RojoEliminar)) {
                 Text("Quitar video", color = androidx.compose.ui.graphics.Color.White)
             }
         }
-        val aviso = mensajeFormularioGestion(errores.isNotEmpty(), mensaje)
-        if (aviso.isNotBlank()) {
-            cl.duoc.mastermartini.ui.components.MensajeFormulario(aviso, correcto = false)
+        val mensajeFormulario = mensajeFormularioGestion(errores.isNotEmpty(), mensaje)
+        if (mensajeFormulario.isNotBlank()) {
+            cl.duoc.mastermartini.ui.components.MensajeFormulario(mensajeFormulario, correcto = false)
         }
         BotonGestion(if (original == null) "Publicar contenido" else "Guardar cambios", mostrarMensaje = false) {
             onGuardar(titulo, categoria, descripcion, minutos, nivel, imagen, video, contenidoDetallado, cantidadModulos)
@@ -167,7 +167,7 @@ internal fun FormularioContenidoTecnico(
             BotonEliminarEdicionGestion(
                 clave = "contenido:${original.id}", titulo = original.titulo,
                 etiqueta = if (tipo == "CURSO") "Eliminar curso" else "Eliminar video",
-                alEliminar = onEliminar, alSalir = onVolver
+                alEliminar = onEliminar
             )
         }
         BotonCancelarGestion(onVolver)

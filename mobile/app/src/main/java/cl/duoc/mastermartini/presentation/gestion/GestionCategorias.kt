@@ -37,8 +37,8 @@ internal fun GestionCategorias(datos: DatosGestion, viewModel: GestionViewModel,
     }
     val avisoGuardado = LocalEstadoAvisoGuardadoGestion.current
     LaunchedEffect(mensaje) {
-        if (mostrarFormulario && ((mensaje == "Categoría actualizada." || mensaje.startsWith("Categoría creada.") || mensaje == MENSAJE_SIN_CAMBIOS))) {
-            avisoGuardado?.mostrar(mensaje, categoriaEditar?.id?.let { "categoria-receta:" + it })
+        if (mostrarFormulario && ((mensaje == "Categoría actualizada." || mensaje.startsWith("Categoría creada.") || mensaje == MENSAJE_SIN_CAMBIOS || mensaje == "Categoría eliminada."))) {
+            if (mensaje != "Categoría eliminada.") avisoGuardado?.mostrar(mensaje, categoriaEditar?.id?.let { "categoria-receta:" + it })
             busqueda = ""
             mostrarFormulario = false
             categoriaEditar = null
@@ -68,13 +68,13 @@ internal fun GestionCategorias(datos: DatosGestion, viewModel: GestionViewModel,
             TituloGestion(if (categoriaEditar == null) "Crear categoría" else "Editar categoría")
             val esError = mensaje.isNotBlank() && mensaje != MENSAJE_SIN_CAMBIOS && !esMensajeCorrecto(mensaje)
             CampoGestion("Nombre de la categoría *", nombre,
-                errorExplicito = if (esError && mensaje.contains("categoría", true)) mensaje else null
+                errorExplicito = if (esError && (mensaje.contains("debe tener", true) || mensaje.contains("ya existe", true))) mensaje else null
             ) {
                 nombre = it.take(50)
                 viewModel.limpiarMensaje()
             }
             if (esError) {
-                MensajeFormulario(cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES, correcto = false)
+                MensajeFormulario(mensaje, correcto = false)
             }
             BotonGestion(if (categoriaEditar == null) "Crear categoría" else "Guardar categoría", mostrarMensaje = false) {
                 val categoria = categoriaEditar
@@ -88,8 +88,7 @@ internal fun GestionCategorias(datos: DatosGestion, viewModel: GestionViewModel,
                 BotonEliminarEdicionGestion(
                     clave = "categoria-receta:${categoria.id}", titulo = categoria.nombre,
                     etiqueta = "Eliminar categoría",
-                    alEliminar = { viewModel.eliminarCategoria(datos.cuenta, categoria, datos.recetas) },
-                    alSalir = { mostrarFormulario = false }
+                    alEliminar = { viewModel.eliminarCategoria(datos.cuenta, categoria, datos.recetas) }
                 )
             }
             BotonCancelarGestion { mostrarFormulario = false; categoriaEditar = null; idCategoriaEditar = null; viewModel.limpiarMensaje() }

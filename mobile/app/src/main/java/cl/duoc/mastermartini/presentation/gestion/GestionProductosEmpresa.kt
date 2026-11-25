@@ -34,8 +34,8 @@ internal fun GestionProductosEmpresa(datos: DatosGestion, viewModel: GestionView
     val empresaActual = empresas.firstOrNull { it.id == empresaId }
     val aviso = LocalEstadoAvisoGuardadoGestion.current
     LaunchedEffect(mensaje) {
-        if (productoEditar != null && mensaje == "Oferta actualizada correctamente.") {
-            aviso?.mostrar(mensaje, "asociacion:${empresaId}:${productoEditar?.id}")
+        if (productoEditar != null && (mensaje == "Oferta actualizada correctamente." || mensaje == "Producto retirado de la empresa.")) {
+            if (mensaje != "Producto retirado de la empresa.") aviso?.mostrar(mensaje, "asociacion:${empresaId}:${productoEditar?.id}")
             productoEditarId = null
             asociacionNueva = false
             busqueda = ""
@@ -113,8 +113,7 @@ internal fun GestionProductosEmpresa(datos: DatosGestion, viewModel: GestionView
                 BotonEliminarEdicionGestion(
                     clave = "asociacion:${empresaId}:${productoActual.id}", titulo = productoActual.nombre,
                     etiqueta = "Eliminar oferta",
-                    alEliminar = { viewModel.cambiarProductoEmpresa(datos.cuenta, empresaId, productoActual.id, true) },
-                    alSalir = { productoEditarId = null }
+                    alEliminar = { viewModel.cambiarProductoEmpresa(datos.cuenta, empresaId, productoActual.id, true) }
                 )
             }
             BotonCancelarGestion { productoEditarId = null }

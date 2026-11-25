@@ -1,6 +1,5 @@
 package cl.duoc.mastermartini.presentation.gestion
 
-import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -85,18 +84,8 @@ internal class ConfirmacionEliminacionGestion(private val alcance: CoroutineScop
         val solicitud = confirmacion ?: return
         confirmacion = null
         solicitud.accion()
-        if (solicitud.clave.startsWith("quitar:") ||
-            solicitud.clave.startsWith("cerrar-consulta:") ||
-            solicitud.clave.startsWith("aviso:")) {
-            alcance.launch {
-                mostrarAviso(
-                    when {
-                        solicitud.clave.startsWith("quitar:") -> "Elemento quitado correctamente"
-                        solicitud.clave.startsWith("cerrar-consulta:") -> "Consulta cerrada correctamente"
-                        else -> "Eliminado correctamente"
-                    }
-                )
-            }
+        if (solicitud.clave.startsWith("quitar:")) {
+            alcance.launch { mostrarAviso("Elemento quitado correctamente") }
         }
     }
     suspend fun mostrarAviso(mensaje: String) {
@@ -125,17 +114,15 @@ internal fun BotonEliminarEdicionGestion(
     clave: String,
     titulo: String,
     etiqueta: String,
-    alEliminar: () -> Unit,
-    alSalir: () -> Unit
+    alEliminar: () -> Unit
 ) {
     val estado = LocalAccionEliminarEdicionGestion.current
     val confirmacion = LocalConfirmacionEliminacionGestion.current
     val accionActual by rememberUpdatedState {
         if (confirmacion != null) {
-            confirmacion.solicitar(clave, titulo) { alEliminar(); alSalir() }
+            confirmacion.solicitar(clave, titulo, alEliminar)
         } else {
             alEliminar()
-            alSalir()
         }
     }
     DisposableEffect(estado, clave) {
@@ -147,19 +134,14 @@ internal fun BotonEliminarEdicionGestion(
 @Composable
 internal fun FabEliminarEdicionGestion(accion: AccionEliminarEdicionGestion) {
     if (!accion.disponible) return
-    val operaciones by EstadoOperacionesGestion.operaciones.collectAsState()
     FloatingActionButton(
-        onClick = { if (operaciones.isEmpty()) accion.ejecutar() },
+        onClick = accion::ejecutar,
         modifier = Modifier.size(44.dp),
         containerColor = RojoEliminar,
         contentColor = Color.White,
         shape = CircleShape
     ) {
-        if (TipoOperacionGestion.ELIMINAR in operaciones) {
-            cl.duoc.mastermartini.ui.components.IndicadorOperacion()
-        } else {
-            Icon(Icons.Default.DeleteOutline, contentDescription = "Eliminar registro", modifier = Modifier.size(22.dp))
-        }
+        Icon(Icons.Default.DeleteOutline, contentDescription = "Eliminar registro", modifier = Modifier.size(22.dp))
     }
 }
 
@@ -200,9 +182,8 @@ internal fun RegistrarVolverGestion(onVolver: () -> Unit, hayCambios: Boolean = 
 internal fun FabVolverGestion(accion: AccionVolverGestion, alEjecutar: () -> Unit = {}) {
     if (!accion.disponible) return
     val irAlInicio = LocalAbrirFormularioGestion.current
-    val operaciones by EstadoOperacionesGestion.operaciones.collectAsState()
     FloatingActionButton(
-        onClick = { if (operaciones.isEmpty()) { alEjecutar(); accion.ejecutar(); irAlInicio?.invoke() } },
+        onClick = { alEjecutar(); accion.ejecutar(); irAlInicio?.invoke() },
         modifier = Modifier.size(44.dp),
         containerColor = DoradoCaramelo,
         contentColor = Color.White,

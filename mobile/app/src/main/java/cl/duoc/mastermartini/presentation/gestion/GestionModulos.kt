@@ -49,25 +49,28 @@ internal fun GestionModulos(
     var titulo by rememberSaveable(seleccionadoId) { mutableStateOf(seleccionado?.titulo.orEmpty()) }
     var descripcion by rememberSaveable(seleccionadoId) { mutableStateOf(seleccionado?.descripcion.orEmpty()) }
     var video by rememberSaveable(seleccionadoId) { mutableStateOf(seleccionado?.videoUri.orEmpty()) }
-    var videoQuitado by rememberSaveable(seleccionado) { mutableStateOf(false) }
+
     var imagen by rememberSaveable(seleccionadoId) { mutableStateOf(seleccionado?.imagenUri.orEmpty()) }
     var intentoGuardar by rememberSaveable(seleccionado) { mutableStateOf(false) }
     var cantidadAntesAgregar by rememberSaveable(cursoId) { mutableStateOf(-1) }
     val aviso = LocalEstadoAvisoGuardadoGestion.current
     LaunchedEffect(mensaje, modulos.size) {
-        if (seleccionado != null && (mensaje == "Módulo actualizado." || mensaje == MENSAJE_SIN_CAMBIOS)) {
+        if (seleccionado != null && (mensaje.startsWith("Módulo actualizado.") || mensaje == MENSAJE_SIN_CAMBIOS)) {
             aviso?.mostrar(mensaje, "modulo:${seleccionado?.id}")
             seleccionado = null
             seleccionadoId = null
-        } else if (mensaje == "Módulo agregado. Puedes editar su contenido." &&
+        } else if (mensaje.startsWith("Módulo agregado.") &&
             cantidadAntesAgregar >= 0 && modulos.size > cantidadAntesAgregar) {
             if (aviso?.mensaje != mensaje) aviso?.mostrar(mensaje, null)
             modulos.maxByOrNull { it.orden }?.let { aviso?.asociarAlta("modulo:${it.id}") }
             cantidadAntesAgregar = -1
         } else if (mensaje == "Módulo eliminado." || mensaje == "Último módulo eliminado.") {
+            seleccionado = null
+            seleccionadoId = null
             aviso?.confirmarEliminacion(mensaje)
             confirmacionQuitar?.mostrarAviso("Eliminado correctamente")
-        } else if (mensaje.contains("no puedes eliminar", true) || mensaje.contains("no se puede eliminar", true)) {
+        } else if (mensaje.contains("no puedes eliminar", true) || mensaje.contains("no se puede eliminar", true) ||
+            (seleccionado == null && mensajeFormularioGestion(false, mensaje).isNotBlank())) {
             confirmacionQuitar?.mostrarAviso(mensaje)
         }
     }
@@ -83,7 +86,7 @@ internal fun GestionModulos(
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             catch (_: SecurityException) {}
             video = uri.toString()
-            videoQuitado = false
+
         }
     }
     RegistrarCrearGestion("Crear", visible = seleccionado == null && modulos.size < 12) {
@@ -148,16 +151,14 @@ internal fun GestionModulos(
             BotonSecundarioGestion(onClick = { galeriaVideo.launch(arrayOf("video/*")) }, modifier = Modifier.fillMaxWidth().heightIn(min = Dimensiones.altoBotonMinimo), shape = RoundedCornerShape(Dimensiones.radioBoton)) {
                 Text("Elegir video", color = androidx.compose.ui.graphics.Color.White)
             }
-            val videoDisponible = if (video.isNotBlank()) video else if (seleccionado != null && !videoQuitado) {
-                "android.resource://${context.packageName}/${cl.duoc.mastermartini.R.raw.video_ejemplo}"
-            } else ""
+            val videoDisponible = video
             if (videoDisponible.isNotBlank()) {
                 cl.duoc.mastermartini.ui.components.MediaPreviewVideo(
                     uri = videoDisponible,
                     descripcion = "Video del módulo",
                     modifier = Modifier.fillMaxWidth().height(160.dp)
                 )
-                BotonSecundarioGestion(onClick = { confirmacionQuitar?.solicitar("quitar:video-modulo", "el video del módulo") { video = ""; videoQuitado = true } }, modifier = Modifier.fillMaxWidth().heightIn(min = Dimensiones.altoBotonMinimo), shape = RoundedCornerShape(Dimensiones.radioBoton), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = cl.duoc.mastermartini.ui.theme.RojoEliminar)) {
+                BotonSecundarioGestion(onClick = { confirmacionQuitar?.solicitar("quitar:video-modulo", "el video del módulo") { video = "" } }, modifier = Modifier.fillMaxWidth().heightIn(min = Dimensiones.altoBotonMinimo), shape = RoundedCornerShape(Dimensiones.radioBoton), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = cl.duoc.mastermartini.ui.theme.RojoEliminar)) {
                     Text("Quitar video del módulo", color = androidx.compose.ui.graphics.Color.White)
                 }
             }
@@ -167,7 +168,7 @@ internal fun GestionModulos(
                 )
             } else if (mensaje.isNotBlank() && mensaje != MENSAJE_SIN_CAMBIOS && !cl.duoc.mastermartini.ui.components.esMensajeCorrecto(mensaje)) {
                 cl.duoc.mastermartini.ui.components.MensajeFormulario(
-                    cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES,
+                    mensaje,
                     correcto = false
                 )
             }
@@ -181,8 +182,7 @@ internal fun GestionModulos(
                 BotonEliminarEdicionGestion(
                     clave = "modulo:${actual.id}", titulo = actual.titulo,
                     etiqueta = "Eliminar módulo",
-                    alEliminar = { viewModel.eliminarModulo(usuario, actual) },
-                    alSalir = { seleccionado = null; seleccionadoId = null }
+                    alEliminar = { viewModel.eliminarModulo(usuario, actual) }
                 )
             }
             BotonCancelarGestion { seleccionado = null; seleccionadoId = null }

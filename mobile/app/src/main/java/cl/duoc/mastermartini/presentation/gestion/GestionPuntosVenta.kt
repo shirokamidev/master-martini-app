@@ -40,8 +40,8 @@ internal fun GestionPuntosVenta(datos: DatosGestion, viewModel: GestionViewModel
     var puntoIndependiente by rememberSaveable { mutableStateOf(false) }
     val avisoGuardado = LocalEstadoAvisoGuardadoGestion.current
     LaunchedEffect(mensaje) {
-        if (formulario && isManagementSaveSuccessful(mensaje)) {
-            avisoGuardado?.mostrar(mensaje, puntoEditar?.id?.let { "punto:" + it })
+        if (formulario && (isManagementSaveSuccessful(mensaje) || mensaje == "Punto de venta eliminado.")) {
+            if (mensaje != "Punto de venta eliminado.") avisoGuardado?.mostrar(mensaje, puntoEditar?.id?.let { "punto:" + it })
             busqueda = ""
             formulario = false
         }
@@ -154,8 +154,7 @@ internal fun GestionPuntosVenta(datos: DatosGestion, viewModel: GestionViewModel
                 BotonEliminarEdicionGestion(
                     clave = "punto:${punto.id}", titulo = punto.nombre,
                     etiqueta = "Eliminar punto de venta",
-                    alEliminar = { viewModel.eliminarPunto(datos.cuenta, punto) },
-                    alSalir = { formulario = false }
+                    alEliminar = { viewModel.eliminarPunto(datos.cuenta, punto) }
                 )
             }
             BotonCancelarGestion { formulario = false }
