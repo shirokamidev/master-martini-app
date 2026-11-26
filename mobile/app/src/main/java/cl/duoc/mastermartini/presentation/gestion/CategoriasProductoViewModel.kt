@@ -27,24 +27,42 @@ class CategoriasProductoViewModel(private val repository: CategoriaProductoRepos
             _mensaje.value = MENSAJE_SIN_CAMBIOS
             return
         }
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.GUARDAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
-            val correcto = if (actual == null) repository.guardar(normalizado)
-                else repository.actualizar(actual, normalizado)
-            _mensaje.value = if (!correcto) "Ya existe una categoría con ese nombre."
-                else if (actual == null) "Categoría creada correctamente." else "Categoría actualizada correctamente."
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.GUARDAR,
+            alError = { error ->
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo completar el guardado.")
+            }
+        ) {
+            _mensaje.value = ""
+            try {
+                val correcto = if (actual == null) repository.guardar(normalizado)
+                    else repository.actualizar(actual, normalizado)
+                _mensaje.value = if (!correcto) "Ya existe una categoría con ese nombre."
+                    else if (actual == null) "Categoría creada correctamente." else "Categoría actualizada correctamente."
+            } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                throw cancelacion
+            } catch (error: Exception) {
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo guardar la categoría.")
+            }
         }
     }
 
     fun eliminar(categoria: CategoriaProductoEntity) {
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.ELIMINAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
-            val correcto = repository.eliminar(categoria)
-            _mensaje.value = if (correcto) "Categoría eliminada." else "Esta categoría contiene productos y no se puede eliminar."
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.ELIMINAR,
+            alError = { error ->
+                _mensaje.value = mensajeErrorEliminacion(error, "la categoría")
+            }
+        ) {
+            _mensaje.value = ""
+            try {
+                val correcto = repository.eliminar(categoria)
+                _mensaje.value = if (correcto) "Categoría eliminada." else "Esta categoría contiene productos y no se puede eliminar."
+            } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                throw cancelacion
+            } catch (error: Exception) {
+                _mensaje.value = mensajeErrorEliminacion(error, "la categoría")
+            }
         }
     }
 }
