@@ -39,11 +39,14 @@ internal fun GestionNovedades(datos: DatosGestion, viewModel: GestionViewModel) 
     var seleccionarInteres by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val avisoGuardado = LocalEstadoAvisoGuardadoGestion.current
+    val confirmacion = LocalConfirmacionEliminacionGestion.current
     var tituloPublicado by remember { mutableStateOf("") }
     val mensaje by viewModel.mensaje.collectAsState()
     LaunchedEffect(mensaje) {
         if (tituloPublicado.isNotBlank() && mensaje.startsWith("Novedad publicada para")) {
             avisoGuardado?.mostrar("Novedad publicada correctamente.", null)
+            titulo = ""
+            descripcion = ""
         }
     }
     val errores by viewModel.erroresCampos.collectAsState()
@@ -100,10 +103,7 @@ internal fun GestionNovedades(datos: DatosGestion, viewModel: GestionViewModel) 
                 tituloPublicado = titulo.trim()
             }
             viewModel.publicarNovedad(datos.cuenta, titulo, descripcion, datos.usuarios, interes, destino)
-            if (titulo.trim().length in 5..70 && descripcion.trim().length in 10..300) {
-                titulo = ""
-                descripcion = ""
-            }
+
         }
     }
     TituloGestion("Novedades publicadas")
@@ -114,8 +114,6 @@ internal fun GestionNovedades(datos: DatosGestion, viewModel: GestionViewModel) 
     if (avisos.isEmpty()) {
         Text("Aún no hay novedades publicadas.")
     } else {
-        // Solo Novedades utiliza una columna, también en horizontal.
-        // Cada publicación calcula su propia altura y se expande sin afectar a las demás.
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             avisos.forEach { aviso ->
                 key(aviso.id) {
@@ -127,7 +125,19 @@ internal fun GestionNovedades(datos: DatosGestion, viewModel: GestionViewModel) 
                         titulo = aviso.titulo,
                         onEditar = null,
                         onEliminar = {
-                            scope.launch { notificacionesDao.ocultarPublicacion(aviso.titulo, aviso.descripcion) }
+                            scope.lanzarOperacionGestion(
+                                TipoOperacionGestion.ELIMINAR,
+                                alError = { error -> android.widget.Toast.makeText(contexto, cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo ocultar la publicación."), android.widget.Toast.LENGTH_LONG).show() }
+                            ) {
+                                try {
+                                    cl.duoc.mastermartini.data.repository.ComunicacionesRemotas(BaseDatosAplicacion.obtener(contexto), context = contexto).ocultarPublicacion(aviso.titulo, aviso.descripcion)
+                                    scope.launch { confirmacion?.mostrarAviso("Eliminado correctamente") }
+                                } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                                    throw cancelacion
+                                } catch (error: Exception) {
+                                    android.widget.Toast.makeText(contexto, cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo ocultar la publicación."), android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            }
                         }
                     ) {
                         PanelGestion {

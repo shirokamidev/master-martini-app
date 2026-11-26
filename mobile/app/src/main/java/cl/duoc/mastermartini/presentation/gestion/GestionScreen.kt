@@ -1,5 +1,6 @@
 package cl.duoc.mastermartini.presentation.gestion
 
+import cl.duoc.mastermartini.ui.components.IndicadorOperacion
 import androidx.activity.compose.BackHandler
 import cl.duoc.mastermartini.ui.components.dismissProfilePhotoEditOnOutsideTouch
 import androidx.compose.foundation.background
@@ -30,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +88,8 @@ fun GestionScreen(
     val puntosVenta by gestionViewModel.puntosVenta.collectAsState(initial = emptyList())
     val productosEmpresa by gestionViewModel.productosEmpresa.collectAsState(initial = emptyList())
     val mensaje by gestionViewModel.mensaje.collectAsState()
+    val operaciones by EstadoOperacionesGestion.operaciones.collectAsState()
+    val ocupado = operaciones.isNotEmpty()
     val erroresCampos by gestionViewModel.erroresCampos.collectAsState()
     val rol = cuenta?.tipoCuenta ?: ""
     val opciones = if (rol == "ADMIN") {
@@ -149,14 +153,12 @@ fun GestionScreen(
         }
     }
     LaunchedEffect(mensaje) {
-        if ((mensaje.contains("eliminad", ignoreCase = true) &&
-                !mensaje.contains("no puedes", ignoreCase = true) &&
-                !mensaje.contains("no se puede", ignoreCase = true)) ||
-            mensaje == "Producto retirado de la empresa.") {
+        if (mensaje in listOf("Categoría eliminada.", "Receta eliminada.", "Producto eliminado.", "Usuario eliminado.", "Punto de venta eliminado.", "Producto retirado de la empresa.")) {
             avisoGuardado.confirmarEliminacion(mensaje)
             confirmacionEliminacion.mostrarAviso("Eliminado correctamente")
         } else if (mensaje.contains("no puedes eliminar", ignoreCase = true) ||
-            mensaje.contains("no se puede eliminar", ignoreCase = true)) {
+            mensaje.contains("no se puede eliminar", ignoreCase = true) ||
+            mensaje.startsWith("No se pudo eliminar", ignoreCase = true)) {
             confirmacionEliminacion.mostrarAviso(mensaje)
         }
     }
@@ -166,8 +168,8 @@ fun GestionScreen(
         desplazamiento.scrollTo(0)
     }
 
-    BackHandler(enabled = accionVolver.disponible && !menuAbierto && confirmacionEliminacion.confirmacion == null) {
-        accionVolver.ejecutar()
+    BackHandler(enabled = ocupado || (accionVolver.disponible && !menuAbierto && confirmacionEliminacion.confirmacion == null)) {
+        if (!ocupado) accionVolver.ejecutar()
     }
     MenuLateralGestion(
         opciones = opciones,
@@ -196,7 +198,7 @@ fun GestionScreen(
                 .background(CremaMarfil)
         ) {
             BarraSuperiorGestion(
-                onMenuClick = { seleccionBorrado.clear(); menuAbierto = true },
+                onMenuClick = { if (!ocupado) { seleccionBorrado.clear(); menuAbierto = true } },
                 onNotificationsClick = onNotificationsClick,
                 onCerrarSesion = onCerrarSesion
             )
@@ -220,7 +222,7 @@ fun GestionScreen(
             val pantallaCargando = refrescando || !contenidoPreparado
             cl.duoc.mastermartini.ui.components.RecargaContenido(
                 refrescando = refrescando,
-                habilitado = !pantallaCargando,
+                habilitado = !pantallaCargando && !ocupado,
                 onActualizar = { refrescando = true },
                 modifier = Modifier.fillMaxSize()
             ) {
@@ -230,6 +232,16 @@ fun GestionScreen(
                     .alpha(if (pantallaCargando) 0f else 1f)
                     .imePadding()
                     .verticalScroll(desplazamiento)
+                    .pointerInput(ocupado) {
+                        if (ocupado) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val evento = awaitPointerEvent(PointerEventPass.Initial)
+                                    evento.changes.forEach { it.consume() }
+                                }
+                            }
+                        }
+                    }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -303,7 +315,8 @@ fun GestionScreen(
                         datos.visuals.message.contains("cámbialos de categoría", true) ||
                         datos.visuals.message.contains("no tienes permisos", true) ||
                         datos.visuals.message.startsWith("No se pudo", true) ||
-                        datos.visuals.message.startsWith("No fue posible", true)
+                        datos.visuals.message.startsWith("No fue posible", true) ||
+                        datos.visuals.message.contains("No se pudieron", true)
                     Surface(
                         modifier = Modifier.fillMaxWidth()
                             .pointerInput(datos) {
@@ -336,8 +349,8 @@ fun GestionScreen(
                             Text(
                                 text = datos.visuals.message,
                                 modifier = Modifier.weight(1f),
-                                maxLines = 2,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+                                maxLines = 6,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                 style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                                 color = if (errorAviso) RojoEliminar else VerdePino,
                                 fontWeight = FontWeight.Medium
@@ -349,12 +362,25 @@ fun GestionScreen(
                     Column(modifier = Modifier.align(Alignment.BottomEnd),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         horizontalAlignment = Alignment.End) {
-                        FabDeseleccionarGestion(seleccionBorrado)
-                        FabBorrarSeleccionGestion(seleccionBorrado, confirmacionEliminacion)
-                        FabEditarSeleccionGestion(seleccionBorrado) { irAlInicio() }
-                        FabEliminarEdicionGestion(accionEliminarEdicion)
-                        if (accionCrear.etiqueta != null) FabCrearGestion(accionCrear) { seleccionBorrado.clear(); irAlInicio() }
-                        FabVolverGestion(accionVolver) { seleccionBorrado.clear() }
+                        if (ocupado) {
+                            if (operaciones.any { it == TipoOperacionGestion.ELIMINAR || it == TipoOperacionGestion.AGREGAR }) {
+                                val eliminando = operaciones.contains(TipoOperacionGestion.ELIMINAR)
+                                androidx.compose.material3.Surface(
+                                    modifier = Modifier.size(44.dp),
+                                    shape = androidx.compose.foundation.shape.CircleShape,
+                                    color = if (eliminando) RojoEliminar else VerdePino
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) { IndicadorOperacion() }
+                                }
+                            }
+                        } else {
+                            FabDeseleccionarGestion(seleccionBorrado)
+                            FabBorrarSeleccionGestion(seleccionBorrado, confirmacionEliminacion)
+                            FabEditarSeleccionGestion(seleccionBorrado) { irAlInicio() }
+                            FabEliminarEdicionGestion(accionEliminarEdicion)
+                            if (accionCrear.etiqueta != null) FabCrearGestion(accionCrear) { seleccionBorrado.clear(); irAlInicio() }
+                            FabVolverGestion(accionVolver) { seleccionBorrado.clear() }
+                        }
                     }
                 }
             }

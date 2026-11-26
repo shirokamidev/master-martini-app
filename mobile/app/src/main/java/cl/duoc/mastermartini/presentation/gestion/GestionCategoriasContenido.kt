@@ -24,7 +24,15 @@ internal fun GestionCategoriasContenido(datos: DatosGestion, tipo: String, onVol
     val contenidos = datos.contenidosTecnicos.filter { it.tipo == tipo }
     val encontradas = contenidos.map { it.categoria.trim() }
         .filter { it.isNotBlank() }.distinct()
-    val categorias = guardadas.filter { it.tipo == tipo }.toMutableList()
+    val categorias = guardadas.filter { it.tipo == tipo || it.tipo.isBlank() }
+        .sortedByDescending { it.tipo == tipo }
+        .distinctBy { it.nombre.lowercase() }
+        .toMutableList()
+    fun cantidadRelacionada(categoria: CategoriaContenidoEntity): Int {
+        return datos.contenidosTecnicos.count {
+            it.categoria.equals(categoria.nombre, true) && (categoria.tipo.isBlank() || it.tipo == categoria.tipo)
+        }
+    }
     encontradas.forEach { nombre ->
         if (categorias.none { it.nombre.equals(nombre, true) }) {
             categorias.add(CategoriaContenidoEntity(tipo = tipo, nombre = nombre))
@@ -54,10 +62,12 @@ internal fun GestionCategoriasContenido(datos: DatosGestion, tipo: String, onVol
             editando = null
             idEditando = null
         } else if (mensaje == "Categoría eliminada.") {
+            formulario = false
+            editando = null
+            idEditando = null
             avisoGuardado?.confirmarEliminacion(mensaje)
             avisosInferiores?.mostrarAviso("Eliminado correctamente")
-        } else if (!formulario && mensaje.contains("eliminar", true) &&
-            (mensaje.contains("contiene", true) || mensaje.contains("tiene contenidos", true) || mensaje.contains("no se puede", true))) {
+        } else if (!formulario && mensajeFormularioGestion(false, mensaje).isNotBlank()) {
             avisosInferiores?.mostrarAviso(mensaje)
         }
     }
@@ -83,12 +93,12 @@ internal fun GestionCategoriasContenido(datos: DatosGestion, tipo: String, onVol
             TituloGestion(if (editando == null) "Crear categoría" else "Editar categoría")
             val esError = mensaje.isNotBlank() && mensaje != MENSAJE_SIN_CAMBIOS && !esMensajeCorrecto(mensaje)
             CampoGestion("Nombre de la categoría *", nombre,
-                errorExplicito = if (esError) mensaje else null
+                errorExplicito = if (esError && (mensaje.contains("debe tener", true) || mensaje.contains("ya existe", true))) mensaje else null
             ) {
                 nombre = it.take(70)
                 modelo.limpiarMensaje()
             }
-            if (esError) MensajeFormulario(cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES, correcto = false)
+            if (esError) MensajeFormulario(mensaje, correcto = false)
             BotonGestion(if (editando == null) "Crear categoría" else "Guardar categoría", mostrarMensaje = false) {
                 modelo.guardar(tipo, editando, nombre)
             }
@@ -96,8 +106,7 @@ internal fun GestionCategoriasContenido(datos: DatosGestion, tipo: String, onVol
                 BotonEliminarEdicionGestion(
                     clave = "categoria-contenido:${tipo}:${categoria.id}", titulo = categoria.nombre,
                     etiqueta = "Eliminar categoría",
-                    alEliminar = { modelo.eliminar(categoria, contenidos.count { it.categoria.equals(categoria.nombre, true) }) },
-                    alSalir = { formulario = false }
+                    alEliminar = { modelo.eliminar(categoria, cantidadRelacionada(categoria)) }
                 )
             }
             BotonCancelarGestion { formulario = false; editando = null; idEditando = null; modelo.limpiarMensaje() }
@@ -113,9 +122,9 @@ internal fun GestionCategoriasContenido(datos: DatosGestion, tipo: String, onVol
                 editando = categoria; nombre = categoria.nombre; formulario = true; modelo.limpiarMensaje()
             }) else null,
             onEliminar = if (puedeGestionar) ({ categoria: CategoriaContenidoEntity ->
-                modelo.eliminar(categoria, contenidos.count { it.categoria.equals(categoria.nombre, true) })
+                modelo.eliminar(categoria, cantidadRelacionada(categoria))
             }) else null) { categoria ->
-            val cantidad = contenidos.count { it.categoria.equals(categoria.nombre, true) }
+            val cantidad = cantidadRelacionada(categoria)
             if (puedeGestionar) {
                 TarjetaCategoriaGestion(
                     nombre = categoria.nombre,

@@ -70,8 +70,8 @@ internal fun GestionRecetas(datos: DatosGestion, viewModel: GestionViewModel) {
     var videoQuitado by rememberSaveable { mutableStateOf(false) }
     val avisoGuardado = LocalEstadoAvisoGuardadoGestion.current
     LaunchedEffect(mensaje) {
-        if (mostrarFormulario && isManagementSaveSuccessful(mensaje)) {
-            avisoGuardado?.mostrar(mensaje, recetaEditar?.id?.let { "receta:" + it })
+        if (mostrarFormulario && (isManagementSaveSuccessful(mensaje) || mensaje == "Receta eliminada.")) {
+            if (mensaje != "Receta eliminada.") avisoGuardado?.mostrar(mensaje, recetaEditar?.id?.let { "receta:" + it })
             busqueda = ""
             mostrarFormulario = false
         }
@@ -215,9 +215,7 @@ internal fun GestionRecetas(datos: DatosGestion, viewModel: GestionViewModel) {
             BotonSecundarioGestion(onClick = { elegirImagen.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth().heightIn(min = Dimensiones.altoBotonMinimo), shape = RoundedCornerShape(Dimensiones.radioBoton)) {
                 Text("Elegir foto", color = androidx.compose.ui.graphics.Color.White)
             }
-            val imagenVista = if (imagen.isNotBlank()) imagen else if (!imagenQuitada && recetaEditar != null) {
-                AyudanteImagenReceta.obtenerImagenReceta(recetaEditar!!)
-            } else ""
+            val imagenVista = imagen
             if (imagenVista.isNotBlank()) {
                 cl.duoc.mastermartini.ui.components.MediaPreviewImage(
                     uri = imagenVista,
@@ -232,9 +230,7 @@ internal fun GestionRecetas(datos: DatosGestion, viewModel: GestionViewModel) {
             BotonSecundarioGestion(onClick = { elegirVideo.launch(arrayOf("video/*")) }, modifier = Modifier.fillMaxWidth().heightIn(min = Dimensiones.altoBotonMinimo), shape = RoundedCornerShape(Dimensiones.radioBoton)) {
                 Text("Elegir video", color = androidx.compose.ui.graphics.Color.White)
             }
-            val videoDisponible = if (video.isNotBlank()) video else if (recetaEditar != null && !videoQuitado) {
-                "android.resource://${context.packageName}/${cl.duoc.mastermartini.R.raw.video_ejemplo}"
-            } else ""
+            val videoDisponible = video
             if (videoDisponible.isNotBlank()) {
                 cl.duoc.mastermartini.ui.components.MediaPreviewVideo(
                     uri = videoDisponible,
@@ -258,8 +254,7 @@ internal fun GestionRecetas(datos: DatosGestion, viewModel: GestionViewModel) {
                 BotonEliminarEdicionGestion(
                     clave = "receta:${receta.id}", titulo = receta.titulo,
                     etiqueta = "Eliminar receta",
-                    alEliminar = { viewModel.eliminarReceta(datos.cuenta, receta) },
-                    alSalir = { mostrarFormulario = false }
+                    alEliminar = { viewModel.eliminarReceta(datos.cuenta, receta) }
                 )
             }
             BotonCancelarGestion { mostrarFormulario = false }

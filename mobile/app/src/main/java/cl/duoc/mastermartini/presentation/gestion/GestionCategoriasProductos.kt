@@ -45,10 +45,12 @@ internal fun GestionCategoriasProductos(datos: DatosGestion, onVolver: () -> Uni
             seleccionada = null
             idSeleccionada = null
         } else if (mensaje == "Categoría eliminada.") {
+            formularioAbierto = false
+            seleccionada = null
+            idSeleccionada = null
             avisoGuardado?.confirmarEliminacion(mensaje)
             avisosInferiores?.mostrarAviso("Eliminado correctamente")
-        } else if (!formularioAbierto && mensaje.contains("eliminar", true) &&
-            (mensaje.contains("contiene", true) || mensaje.contains("no se puede", true))) {
+        } else if (!formularioAbierto && mensajeFormularioGestion(false, mensaje).isNotBlank()) {
             avisosInferiores?.mostrarAviso(mensaje)
         }
     }
@@ -70,11 +72,11 @@ internal fun GestionCategoriasProductos(datos: DatosGestion, onVolver: () -> Uni
         PanelGestion {
             TituloGestion(if (seleccionada == null) "Crear categoría" else "Editar categoría")
             val esError = mensaje.isNotBlank() && mensaje != MENSAJE_SIN_CAMBIOS && !esMensajeCorrecto(mensaje)
-            CampoGestion("Nombre de la categoría *", nombre, errorExplicito = if (esError) mensaje else null) {
+            CampoGestion("Nombre de la categoría *", nombre, errorExplicito = if (esError && (mensaje.contains("debe tener", true) || mensaje.contains("ya existe", true))) mensaje else null) {
                 nombre = it.take(70)
                 viewModel.limpiarMensaje()
             }
-            if (esError) MensajeFormulario(cl.duoc.mastermartini.domain.model.MENSAJE_CAMPOS_PENDIENTES, correcto = false)
+            if (esError) MensajeFormulario(mensaje, correcto = false)
             BotonGestion(if (seleccionada == null) "Crear categoría" else "Guardar categoría", mostrarMensaje = false) {
                 viewModel.guardar(seleccionada, nombre)
             }
@@ -82,8 +84,7 @@ internal fun GestionCategoriasProductos(datos: DatosGestion, onVolver: () -> Uni
                 BotonEliminarEdicionGestion(
                     clave = "categoria-producto:${categoria.id}", titulo = categoria.nombre,
                     etiqueta = "Eliminar categoría",
-                    alEliminar = { viewModel.eliminar(categoria) },
-                    alSalir = { formularioAbierto = false }
+                    alEliminar = { viewModel.eliminar(categoria) }
                 )
             }
             BotonCancelarGestion { formularioAbierto = false; seleccionada = null; idSeleccionada = null; viewModel.limpiarMensaje() }

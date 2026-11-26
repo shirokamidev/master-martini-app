@@ -46,11 +46,12 @@ internal fun GestionContenidoTecnico(datos: DatosGestion, tipo: String) {
         if (mensaje == "Contenido eliminado.") {
             avisosInferiores?.mostrarAviso("Eliminado correctamente")
         } else if (mensaje.contains("no puedes eliminar", true) ||
-            mensaje.contains("no tienes permisos", true)) {
+            mensaje.contains("no tienes permisos", true) ||
+            (!formularioAbierto && mensajeFormularioGestion(false, mensaje).isNotBlank())) {
             avisosInferiores?.mostrarAviso(mensaje)
         }
-        if (formularioAbierto && isManagementSaveSuccessful(mensaje)) {
-            avisoGuardado?.mostrar(mensaje, editando?.id?.let { "contenido:" + it })
+        if (formularioAbierto && (isManagementSaveSuccessful(mensaje) || mensaje == "Contenido eliminado.")) {
+            if (mensaje != "Contenido eliminado.") avisoGuardado?.mostrar(mensaje, editando?.id?.let { "contenido:" + it })
             busqueda = ""
             formularioAbierto = false
         }
@@ -76,7 +77,7 @@ internal fun GestionContenidoTecnico(datos: DatosGestion, tipo: String) {
             cantidad
         )
         val cantidadCategorias = (
-            todos.filter { it.tipo == tipo }.map { it.categoria } + categoriasRegistradas.filter { it.tipo == tipo }.map { it.nombre }
+            todos.filter { it.tipo == tipo }.map { it.categoria } + categoriasRegistradas.filter { it.tipo == tipo || it.tipo.isBlank() }.map { it.nombre }
         ).distinct().size
         BotonCategoriasGestion(cantidadCategorias, puedeGestionar = datos.cuenta.tipoCuenta in listOf("ADMIN", "MARKETING")) {
             mostrarCategorias = true
@@ -93,7 +94,7 @@ internal fun GestionContenidoTecnico(datos: DatosGestion, tipo: String) {
             errores = errores,
             mensaje = mensaje,
             categoriasDisponibles = (
-                todos.filter { it.tipo == tipo }.map { it.categoria.trim() } + categoriasRegistradas.filter { it.tipo == tipo }.map { it.nombre }
+                todos.filter { it.tipo == tipo }.map { it.categoria.trim() } + categoriasRegistradas.filter { it.tipo == tipo || it.tipo.isBlank() }.map { it.nombre }
             ).filter { it.isNotBlank() }.distinct().sorted(),
             onVolver = { formularioAbierto = false; viewModel.limpiarMensaje() },
             onCampoCambiado = viewModel::limpiarErrorCampo,

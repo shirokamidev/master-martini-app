@@ -44,8 +44,8 @@ internal fun GestionUsuarios(datos: DatosGestion, viewModel: GestionViewModel, s
     var rol by rememberSaveable { mutableStateOf("PERSONA") }
     val avisoGuardado = LocalEstadoAvisoGuardadoGestion.current
     LaunchedEffect(mensaje) {
-        if (formulario && isManagementSaveSuccessful(mensaje)) {
-            avisoGuardado?.mostrar(mensaje, actual?.id?.let { "usuario:" + it })
+        if (formulario && (isManagementSaveSuccessful(mensaje) || mensaje == "Usuario eliminado.")) {
+            if (mensaje != "Usuario eliminado.") avisoGuardado?.mostrar(mensaje, actual?.id?.let { "usuario:" + it })
             busqueda = ""
             formulario = false
         }
@@ -153,8 +153,7 @@ internal fun GestionUsuarios(datos: DatosGestion, viewModel: GestionViewModel, s
                 BotonEliminarEdicionGestion(
                     clave = "usuario:${usuario.id}", titulo = usuario.nombre,
                     etiqueta = if (soloEmpresas) "Eliminar empresa" else "Eliminar usuario",
-                    alEliminar = { viewModel.eliminarUsuario(datos.cuenta, usuario) },
-                    alSalir = { formulario = false }
+                    alEliminar = { viewModel.eliminarUsuario(datos.cuenta, usuario) }
                 )
             }
             BotonCancelarGestion { formulario = false }
