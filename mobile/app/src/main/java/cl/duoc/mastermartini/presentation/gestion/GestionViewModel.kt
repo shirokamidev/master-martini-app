@@ -71,10 +71,13 @@ class GestionViewModel(private val repository: GestionRepository) : ViewModel() 
             return
         }
         _erroresCampos.value = emptyMap()
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.GUARDAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.GUARDAR,
+            alError = { error ->
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo completar el guardado.")
+            }
+        ) {
+            _mensaje.value = ""
             val destinatarios = usuarios.filter { usuario ->
                 usuario.id > 0 &&
                     (interes == "Todos" || usuario.interesesContenido.split(",").any {
@@ -92,8 +95,6 @@ class GestionViewModel(private val repository: GestionRepository) : ViewModel() 
         }
     }
 
-
-
     fun actualizarCategoria(autor: UsuarioEntity, categoria: CategoriaRecetaEntity, nombre: String) {
         if (autor.tipoCuenta != "ADMIN") return
         val nuevoNombre = nombre.trim()
@@ -105,10 +106,13 @@ class GestionViewModel(private val repository: GestionRepository) : ViewModel() 
             _mensaje.value = MENSAJE_SIN_CAMBIOS
             return
         }
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.GUARDAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.GUARDAR,
+            alError = { error ->
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo completar el guardado.")
+            }
+        ) {
+            _mensaje.value = ""
             try {
             val existente = repository.buscarCategoria(nuevoNombre)
             if (existente != null && existente.id != categoria.id) {
@@ -119,7 +123,7 @@ class GestionViewModel(private val repository: GestionRepository) : ViewModel() 
                     else "No fue posible actualizar la categoría. Vuelve al listado e inténtalo nuevamente."
             }
             } catch (cancelacion: kotlinx.coroutines.CancellationException) { throw cancelacion }
-              catch (_: Exception) { _mensaje.value = "No se pudo actualizar la categoría. Inténtalo nuevamente." }
+              catch (error: Exception) { _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo actualizar la categoría. Inténtalo nuevamente.") }
         }
     }
 
@@ -130,10 +134,13 @@ class GestionViewModel(private val repository: GestionRepository) : ViewModel() 
             _mensaje.value = "La categoría debe tener entre 3 y 50 caracteres."
             return
         }
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.GUARDAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.GUARDAR,
+            alError = { error ->
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo completar el guardado.")
+            }
+        ) {
+            _mensaje.value = ""
             if (repository.buscarCategoria(nombreNormalizado) != null) {
                 _mensaje.value = "Esta categoría ya existe."
             } else {
@@ -149,10 +156,13 @@ class GestionViewModel(private val repository: GestionRepository) : ViewModel() 
             _mensaje.value = "No puedes eliminar una categoría que contiene recetas."
             return
         }
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.ELIMINAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.ELIMINAR,
+            alError = { error ->
+                _mensaje.value = mensajeErrorEliminacion(error, "la categoría")
+            }
+        ) {
+            _mensaje.value = ""
             repository.eliminarCategoria(categoria.id)
             _mensaje.value = "Categoría eliminada."
         }
@@ -231,10 +241,13 @@ class GestionViewModel(private val repository: GestionRepository) : ViewModel() 
             _mensaje.value = MENSAJE_SIN_CAMBIOS
             return
         }
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.GUARDAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.GUARDAR,
+            alError = { error ->
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo completar el guardado.")
+            }
+        ) {
+            _mensaje.value = ""
             try {
             if (repository.buscarCategoria(categoria.trim()) == null) {
                 repository.guardarCategoria(CategoriaRecetaEntity(nombre = categoria.trim(), creadaPorUsuarioId = autor.id))
@@ -265,8 +278,8 @@ class GestionViewModel(private val repository: GestionRepository) : ViewModel() 
             _mensaje.value = if (recetaOriginal == null) "Receta publicada en el recetario." else "Receta actualizada."
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
-            } catch (_: Exception) {
-                _mensaje.value = "No se pudo guardar la receta. Revisa los datos e inténtalo nuevamente."
+            } catch (error: Exception) {
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo guardar la receta. Revisa los datos e inténtalo nuevamente.")
             }
         }
     }
@@ -276,10 +289,13 @@ class GestionViewModel(private val repository: GestionRepository) : ViewModel() 
             _mensaje.value = "No puedes eliminar esta receta."
             return
         }
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.ELIMINAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.ELIMINAR,
+            alError = { error ->
+                _mensaje.value = mensajeErrorEliminacion(error, "la receta")
+            }
+        ) {
+            _mensaje.value = ""
             repository.eliminarReceta(receta.id)
             _mensaje.value = "Receta eliminada."
         }
@@ -332,10 +348,13 @@ class GestionViewModel(private val repository: GestionRepository) : ViewModel() 
             _mensaje.value = MENSAJE_SIN_CAMBIOS
             return
         }
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.GUARDAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.GUARDAR,
+            alError = { error ->
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo completar el guardado.")
+            }
+        ) {
+            _mensaje.value = ""
             try {
             val encontrado = repository.buscarProductoPorSku(sku.trim())
             if (encontrado != null && encontrado.id != actual?.id) {
@@ -351,25 +370,42 @@ class GestionViewModel(private val repository: GestionRepository) : ViewModel() 
                 valoracionBase = valoracionInicial ?: return@lanzarOperacionGestion,
                 votosBase = cantidadVotos ?: return@lanzarOperacionGestion
             ))
-            repository.notificarPorInteres(
-                linea.trim(), "producto", nombre.trim(), autor.id,
-                esActualizacion = actual != null,
-                rutaDestino = "detalle_producto/${actual?.id ?: nuevoProductoId}"
-            )
-            _mensaje.value = if (actual == null) "Producto creado correctamente." else "Producto actualizado correctamente."
+            val confirmacion = if (actual == null) "Producto creado correctamente." else "Producto actualizado correctamente."
+            try {
+                repository.notificarPorInteres(
+                    linea.trim(), "producto", nombre.trim(), autor.id,
+                    esActualizacion = actual != null,
+                    rutaDestino = "detalle_producto/${actual?.id ?: nuevoProductoId}"
+                )
+                _mensaje.value = confirmacion
+            } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                throw cancelacion
+            } catch (error: Exception) {
+                val detalle = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudieron enviar las notificaciones.")
+                _mensaje.value = "$confirmacion No se pudieron enviar todas las notificaciones. $detalle"
+            }
             } catch (cancelacion: kotlinx.coroutines.CancellationException) { throw cancelacion }
-              catch (_: Exception) { _mensaje.value = "No se pudo guardar el producto. Revisa los datos e inténtalo nuevamente." }
+              catch (error: Exception) { _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo guardar el producto. Revisa los datos e inténtalo nuevamente.") }
         }
     }
 
     fun eliminarProducto(autor: UsuarioEntity, id: Int) {
         if (autor.tipoCuenta != "ADMIN") return
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.ELIMINAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
-            repository.eliminarProducto(id)
-            _mensaje.value = "Producto eliminado."
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.ELIMINAR,
+            alError = { error ->
+                _mensaje.value = mensajeErrorEliminacion(error, "el producto")
+            }
+        ) {
+            _mensaje.value = ""
+            try {
+                repository.eliminarProducto(id)
+                _mensaje.value = "Producto eliminado."
+            } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                throw cancelacion
+            } catch (error: Exception) {
+                _mensaje.value = mensajeErrorEliminacion(error, "el producto")
+            }
         }
     }
 
@@ -454,10 +490,13 @@ class GestionViewModel(private val repository: GestionRepository) : ViewModel() 
             _mensaje.value = MENSAJE_SIN_CAMBIOS
             return
         }
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.GUARDAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.GUARDAR,
+            alError = { error ->
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo completar el guardado.")
+            }
+        ) {
+            _mensaje.value = ""
             try {
             val repetida = repository.buscarPorEmail(correo.trim())
             if (repetida != null && repetida.id != cuentaAnterior?.id) {
@@ -477,7 +516,7 @@ class GestionViewModel(private val repository: GestionRepository) : ViewModel() 
                 primerApellido = primerApellido.trim(),
                 segundoApellido = segundoApellido.trim(),
                 email = correo.trim(),
-                password = if (clave.isBlank() && cuentaAnterior != null) cuentaAnterior.password else clave,
+                password = clave,
                 telefono = telefono.trim(),
                 comunaId = cl.duoc.mastermartini.domain.model.UbicacionesLocales.idComuna(comuna),
                 tipoCuenta = tipo,
@@ -490,7 +529,7 @@ class GestionViewModel(private val repository: GestionRepository) : ViewModel() 
             ))
             _mensaje.value = if (cuentaAnterior == null) "Cuenta creada correctamente." else "Cuenta actualizada correctamente."
             } catch (cancelacion: kotlinx.coroutines.CancellationException) { throw cancelacion }
-              catch (_: Exception) { _mensaje.value = "No se pudo guardar la cuenta. Revisa los datos e inténtalo nuevamente." }
+              catch (error: Exception) { _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo guardar la cuenta. Revisa los datos e inténtalo nuevamente.") }
         }
     }
 
@@ -499,10 +538,13 @@ class GestionViewModel(private val repository: GestionRepository) : ViewModel() 
             _mensaje.value = "No puedes eliminar esta cuenta."
             return
         }
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.ELIMINAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.ELIMINAR,
+            alError = { error ->
+                _mensaje.value = mensajeErrorEliminacion(error, "la cuenta")
+            }
+        ) {
+            _mensaje.value = ""
             repository.eliminarUsuario(usuario.id)
             _mensaje.value = "Usuario eliminado."
         }
@@ -541,10 +583,13 @@ class GestionViewModel(private val repository: GestionRepository) : ViewModel() 
             _mensaje.value = MENSAJE_SIN_CAMBIOS
             return
         }
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.GUARDAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.GUARDAR,
+            alError = { error ->
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo completar el guardado.")
+            }
+        ) {
+            _mensaje.value = ""
             try {
             if (empresaAsignada != null && !repository.esEmpresaRegistrada(empresaAsignada)) {
                 errorCampos(mapOf("Vinculación del local *" to "Selecciona una empresa registrada."))
@@ -558,16 +603,19 @@ class GestionViewModel(private val repository: GestionRepository) : ViewModel() 
             ))
             _mensaje.value = if (puntoOriginal == null) "Punto de venta creado." else "Punto de venta actualizado."
             } catch (cancelacion: kotlinx.coroutines.CancellationException) { throw cancelacion }
-              catch (_: Exception) { _mensaje.value = "No se pudo guardar el punto de venta. Revisa los datos e inténtalo nuevamente." }
+              catch (error: Exception) { _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo guardar el punto de venta. Revisa los datos e inténtalo nuevamente.") }
         }
     }
 
     fun eliminarPunto(autor: UsuarioEntity, punto: PuntoVentaEntity) {
         if (autor.tipoCuenta != "ADMIN") return
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.ELIMINAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.ELIMINAR,
+            alError = { error ->
+                _mensaje.value = mensajeErrorEliminacion(error, "el punto de venta")
+            }
+        ) {
+            _mensaje.value = ""
             repository.eliminarPunto(punto)
             _mensaje.value = "Punto de venta eliminado."
         }
@@ -575,10 +623,14 @@ class GestionViewModel(private val repository: GestionRepository) : ViewModel() 
 
     fun cambiarProductoEmpresa(autor: UsuarioEntity, empresaId: Int, productoId: Int, vinculado: Boolean) {
         if (autor.tipoCuenta != "ADMIN") return
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.GUARDAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            if (vinculado) TipoOperacionGestion.ELIMINAR else TipoOperacionGestion.GUARDAR,
+            alError = { error ->
+                _mensaje.value = if (vinculado) mensajeErrorEliminacion(error, "la asociación")
+                else cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo asociar el producto.")
+            }
+        ) {
+            _mensaje.value = ""
             if (!repository.esEmpresaRegistrada(empresaId)) {
                 _mensaje.value = "Debes seleccionar una empresa registrada."
                 return@lanzarOperacionGestion
@@ -617,27 +669,54 @@ class GestionViewModel(private val repository: GestionRepository) : ViewModel() 
             return
         }
         _erroresCampos.value = emptyMap()
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.GUARDAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.GUARDAR,
+            alError = { error ->
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo completar el guardado.")
+            }
+        ) {
+            _mensaje.value = ""
             try {
                 repository.guardarOfertaProducto(empresaId, productoId, valor ?: 0, observaciones.trim())
                 _mensaje.value = "Oferta actualizada correctamente."
             } catch (cancelacion: kotlinx.coroutines.CancellationException) { throw cancelacion }
-              catch (_: Exception) { _mensaje.value = "No se pudo guardar la oferta. Inténtalo nuevamente." }
+              catch (error: Exception) { _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo guardar la oferta. Inténtalo nuevamente.") }
         }
     }
 
     fun eliminarTodasMisNotificaciones(usuarioId: Int) {
-        viewModelScope.launch { repository.eliminarNotificaciones(usuarioId) }
+        viewModelScope.launch {
+            try {
+                repository.eliminarNotificaciones(usuarioId)
+            } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                throw cancelacion
+            } catch (error: Exception) {
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo actualizar la notificación.")
+            }
+        }
     }
 
     fun marcarNotificacionesLeidas(usuarioId: Int) {
-        viewModelScope.launch { repository.marcarNotificacionesLeidas(usuarioId) }
+        viewModelScope.launch {
+            try {
+                repository.marcarNotificacionesLeidas(usuarioId)
+            } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                throw cancelacion
+            } catch (error: Exception) {
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo actualizar la notificación.")
+            }
+        }
     }
 
     fun eliminarNotificacion(usuarioId: Int, id: Int) {
-        viewModelScope.launch { repository.eliminarNotificacion(usuarioId, id) }
+        viewModelScope.launch {
+            try {
+                repository.eliminarNotificacion(usuarioId, id)
+            } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                throw cancelacion
+            } catch (error: Exception) {
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo actualizar la notificación.")
+            }
+        }
     }
 }
