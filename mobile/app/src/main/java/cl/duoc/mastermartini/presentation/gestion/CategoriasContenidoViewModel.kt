@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.first
 
 
 class CategoriasContenidoViewModel(private val baseDatos: BaseDatosAplicacion) : ViewModel() {
+    private val remoto = cl.duoc.mastermartini.data.repository.GestionRemota(baseDatos)
     val categorias = baseDatos.categoriaContenidoDao().observar()
     private val _mensaje = MutableStateFlow("")
     val mensaje = _mensaje.asStateFlow()
@@ -30,12 +31,16 @@ class CategoriasContenidoViewModel(private val baseDatos: BaseDatosAplicacion) :
             _mensaje.value = MENSAJE_SIN_CAMBIOS
             return
         }
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.GUARDAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.GUARDAR,
+            alError = { error ->
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo completar el guardado.")
+            }
+        ) {
+            _mensaje.value = ""
             val otras = categorias.first()
-            if (otras.any { it.tipo == tipo && it.nombre.equals(limpio, true) && it.id != anterior?.id }) {
+            val tipoCategoria = anterior?.tipo ?: tipo
+            if (otras.any { (it.tipo == tipoCategoria || it.tipo.isBlank() || tipoCategoria.isBlank()) && it.nombre.equals(limpio, true) && it.id != anterior?.id }) {
                 _mensaje.value = "Ya existe una categoría con ese nombre."
                 return@lanzarOperacionGestion
             }
@@ -44,10 +49,18 @@ class CategoriasContenidoViewModel(private val baseDatos: BaseDatosAplicacion) :
                 _mensaje.value = "Ya existe una categoría con ese nombre."
                 return@lanzarOperacionGestion
             }
+            try {
+                remoto.categoria("categorias-contenidos", limpio, anterior?.nombre, tipoCategoria)
+            } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                throw cancelacion
+            } catch (error: Exception) {
+                _mensaje.value = cl.duoc.mastermartini.data.remote.mensajeParaUsuario(error, "No se pudo guardar la categoría.")
+                return@lanzarOperacionGestion
+            }
             baseDatos.withTransaction {
                 if (anterior == null || anterior.id == 0) {
                     val resultado = baseDatos.categoriaContenidoDao().insertar(
-                        CategoriaContenidoEntity(tipo = tipo, nombre = limpio)
+                        CategoriaContenidoEntity(tipo = tipoCategoria, nombre = limpio)
                     )
                     if (resultado == -1L) {
                         _mensaje.value = "Ya existe una categoría con ese nombre."
@@ -57,7 +70,12 @@ class CategoriasContenidoViewModel(private val baseDatos: BaseDatosAplicacion) :
                     baseDatos.categoriaContenidoDao().actualizar(anterior.copy(nombre = limpio))
                 }
                 if (anterior != null && anterior.nombre != limpio) {
-                    baseDatos.contenidoTecnicoDao().renombrarCategoria(tipo, anterior.nombre, limpio)
+                    if (tipoCategoria.isBlank()) {
+                        baseDatos.contenidoTecnicoDao().renombrarCategoria("CURSO", anterior.nombre, limpio)
+                        baseDatos.contenidoTecnicoDao().renombrarCategoria("VIDEO", anterior.nombre, limpio)
+                    } else {
+                        baseDatos.contenidoTecnicoDao().renombrarCategoria(tipoCategoria, anterior.nombre, limpio)
+                    }
                 }
                 _mensaje.value = if (anterior == null || anterior.id == 0)
                     "Categoría creada correctamente." else "Categoría actualizada correctamente."
@@ -73,11 +91,22 @@ class CategoriasContenidoViewModel(private val baseDatos: BaseDatosAplicacion) :
             _mensaje.value = "Esta categoría tiene contenidos. Cámbialos de categoría antes de eliminarla."
             return
         }
-        viewModelScope.lanzarOperacionGestion(TipoOperacionGestion.ELIMINAR, { error ->
-            android.util.Log.e("Gestion", "Error al guardar cambios locales", error)
-            _mensaje.value = "No se pudo completar la operación en este dispositivo. Inténtalo nuevamente."
-        }) {
+        viewModelScope.lanzarOperacionGestion(
+            TipoOperacionGestion.ELIMINAR,
+            alError = { error ->
+                _mensaje.value = mensajeErrorEliminacion(error, "la categoría")
+            }
+        ) {
+            _mensaje.value = ""
             if (categoria.id > 0) {
+                try {
+                    remoto.eliminarCategoria("categorias-contenidos", categoria.nombre, categoria.tipo)
+                } catch (cancelacion: kotlinx.coroutines.CancellationException) {
+                    throw cancelacion
+                } catch (error: Exception) {
+                    _mensaje.value = mensajeErrorEliminacion(error, "la categoría")
+                    return@lanzarOperacionGestion
+                }
                 baseDatos.categoriaContenidoDao().eliminar(categoria)
                 SincronizadorCategoriasSeguidas.sincronizar(baseDatos)
             }
