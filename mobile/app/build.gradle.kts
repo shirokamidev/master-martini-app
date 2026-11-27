@@ -17,6 +17,7 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         manifestPlaceholders["permitirHttp"] = "false"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         val direccionApi = providers.gradleProperty("MARTINI_API_URL").orElse("http://10.0.2.2:8080/").get().trim().trimEnd('/') + "/"
         buildConfigField("String", "MARTINI_API_URL", "\"$direccionApi\"")
     }
@@ -106,6 +107,12 @@ dependencies {
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("io.kotest:kotest-runner-junit5:6.0.4")
     testImplementation("io.kotest:kotest-assertions-core:6.0.4")
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
