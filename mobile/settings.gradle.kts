@@ -22,6 +22,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "MasterMartiniApp"
+rootProject.name = "mastermartini-mobile"
 include(":app")
  

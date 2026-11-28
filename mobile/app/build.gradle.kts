@@ -14,8 +14,8 @@ android {
         applicationId = "cl.duoc.mastermartini"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "2.0.0"
         manifestPlaceholders["permitirHttp"] = "false"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         val direccionApi = providers.gradleProperty("MARTINI_API_URL").orElse("http://10.0.2.2:8080/").get().trim().trimEnd('/') + "/"
@@ -83,10 +83,10 @@ dependencies {
 
     implementation("com.google.android.gms:play-services-location:21.3.0")
 
-    implementation("androidx.camera:camera-core:1.3.4")
-    implementation("androidx.camera:camera-camera2:1.3.4")
-    implementation("androidx.camera:camera-lifecycle:1.3.4")
-    implementation("androidx.camera:camera-view:1.3.4")
+    implementation("androidx.camera:camera-core:1.4.2")
+    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-lifecycle:1.4.2")
+    implementation("androidx.camera:camera-view:1.4.2")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
