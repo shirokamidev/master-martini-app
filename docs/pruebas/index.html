@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="es">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Pruebas automatizadas | Master Martini Chile 2.0.0</title>
+
+        <style>
+            :root {
+                color-scheme: light;
+                --color-verde: #173e30;
+                --color-verde-claro: #2e5846;
+                --color-dorado: #bd955c;
+                --color-blanco: #ffffff;
+                --color-fondo: #f8f7f2;
+                --color-texto: #22342e;
+                --color-texto-secundario: #5c6d64;
+                --color-borde: #dce3db;
+                --color-subtitulo: #e2c9a5;
+                --color-descripcion: #e3ece6;
+                --color-numeracion: #87652e;
+                --color-pie-pagina: #e9ede7;
+                --ancho-contenido: 1100px;
+                --radio-tarjeta: 12px;
+            }
+
+            *,
+            *::before,
+            *::after {
+                box-sizing: border-box;
+            }
+
+            body {
+                display: flex;
+                flex-direction: column;
+                min-height: 100vh;
+                margin: 0;
+                background-color: var(--color-fondo);
+                color: var(--color-texto);
+                font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+                font-size: 16px;
+                line-height: 1.6;
+            }
+
+            h1,
+            h2,
+            h3,
+            p {
+                margin: 0;
+            }
+
+            h2 {
+                margin-bottom: 1rem;
+                font-size: 1.45rem;
+                line-height: 1.3;
+            }
+
+            a:focus-visible {
+                outline: 3px solid var(--color-dorado);
+                outline-offset: 3px;
+            }
+
+            .contenedor {
+                width: 100%;
+                max-width: var(--ancho-contenido);
+                margin: 0 auto;
+                padding: 0 1.25rem;
+            }
+
+            .cabecera-principal {
+                padding: 2.5rem 0;
+                background-color: var(--color-verde);
+                color: var(--color-blanco);
+                border-bottom: 5px solid var(--color-dorado);
+            }
+
+            .subtitulo-cabecera {
+                color: var(--color-subtitulo);
+                font-size: 0.75rem;
+                font-weight: 700;
+                letter-spacing: 0.14em;
+                text-transform: uppercase;
+            }
+
+            .cabecera-principal h1 {
+                margin: 0.5rem 0 1rem;
+                font-size: clamp(2rem, 5vw, 3.2rem);
+                line-height: 1.15;
+            }
+
+            .cabecera-principal p {
+                max-width: 740px;
+                color: var(--color-descripcion);
+            }
+
+            .contenido-principal {
+                flex: 1;
+                padding-top: 2rem;
+                padding-bottom: 3rem;
+            }
+
+            .seccion-pruebas + .seccion-pruebas {
+                margin-top: 2.5rem;
+            }
+
+            .tarjeta-metrica,
+            .tarjeta-reporte {
+                min-width: 0;
+                background-color: var(--color-blanco);
+                border: 1px solid var(--color-borde);
+                border-radius: var(--radio-tarjeta);
+            }
+
+            .resumen-pruebas {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr);
+                grid-auto-rows: 1fr;
+                gap: 1rem;
+            }
+
+            .tarjeta-metrica {
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                gap: 0.5rem;
+                padding: 1.15rem;
+            }
+
+            .etiqueta-metrica {
+                color: var(--color-texto-secundario);
+                font-size: 0.85rem;
+            }
+
+            .valor-metrica {
+                color: var(--color-verde);
+                font-size: clamp(1.6rem, 4vw, 2rem);
+                font-weight: 700;
+                font-variant-numeric: tabular-nums;
+                line-height: 1.2;
+                overflow-wrap: anywhere;
+            }
+
+            .grilla-reportes {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr);
+                grid-auto-rows: 1fr;
+                gap: 1rem;
+            }
+
+            .tarjeta-reporte {
+                display: flex;
+                flex-direction: column;
+                padding: 1.25rem;
+            }
+
+            .numero-reporte {
+                display: block;
+                margin-bottom: 0.5rem;
+                color: var(--color-numeracion);
+                font-size: 0.75rem;
+                font-weight: 700;
+                letter-spacing: 0.1em;
+            }
+
+            .titulo-reporte {
+                margin-bottom: 0.75rem;
+                font-size: 1.25rem;
+                line-height: 1.3;
+            }
+
+            .tecnologias-reporte {
+                margin-bottom: 1rem;
+                color: var(--color-texto-secundario);
+                font-size: 0.875rem;
+                overflow-wrap: anywhere;
+            }
+
+            .detalle-reporte {
+                display: grid;
+                gap: 0.5rem;
+                margin: 0 0 1.25rem;
+                font-size: 0.875rem;
+            }
+
+            .fila-resultado {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) minmax(3rem, auto);
+                align-items: baseline;
+                gap: 0.75rem;
+            }
+
+            .fila-resultado dt {
+                color: var(--color-texto-secundario);
+            }
+
+            .fila-resultado dd {
+                min-width: 0;
+                max-width: 8rem;
+                margin: 0;
+                font-weight: 650;
+                font-variant-numeric: tabular-nums;
+                text-align: right;
+                overflow-wrap: anywhere;
+            }
+
+            .enlace-reporte {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                min-height: 48px;
+                margin-top: auto;
+                padding: 0.65rem 0.85rem;
+                background-color: var(--color-verde);
+                color: var(--color-blanco);
+                border-radius: 7px;
+                font-size: 0.95rem;
+                font-weight: 650;
+                line-height: 1.35;
+                text-align: center;
+                text-decoration: none;
+                transition: background-color 0.2s ease;
+            }
+
+            .enlace-reporte:hover {
+                background-color: var(--color-verde-claro);
+            }
+
+            .valor-pendiente {
+                color: var(--color-texto-secundario);
+            }
+
+            .aviso-pendiente {
+                margin-top: 1rem;
+                color: var(--color-texto-secundario);
+                font-size: 0.875rem;
+            }
+
+            .nota-informativa {
+                margin-top: 2rem;
+                padding-top: 1rem;
+                color: var(--color-texto-secundario);
+                border-top: 1px solid var(--color-borde);
+                font-size: 0.875rem;
+            }
+
+            .pie-pagina {
+                padding: 1.1rem 0;
+                background-color: var(--color-pie-pagina);
+                color: var(--color-texto-secundario);
+                font-size: 0.85rem;
+                text-align: center;
+            }
+
+            @media (min-width: 420px) {
+                .resumen-pruebas {
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                }
+            }
+
+            @media (min-width: 900px) {
+                .resumen-pruebas {
+                    grid-template-columns: repeat(4, minmax(0, 1fr));
+                }
+
+                .grilla-reportes {
+                    grid-template-columns: repeat(3, minmax(0, 1fr));
+                }
+
+                .titulo-reporte {
+                    min-height: 1.3em;
+                }
+
+                .tecnologias-reporte {
+                    min-height: 4.8em;
+                }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .enlace-reporte {
+                    transition: none;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <header class="cabecera-principal">
+            <div class="contenedor">
+                <div class="subtitulo-cabecera">Master Martini Chile · Versión 2.0.0</div>
+                <h1>Pruebas automatizadas</h1>
+                <p>Resultados de las suites del backend, la lógica de la aplicación móvil y la interfaz instrumentada. Consulta los reportes originales para revisar cada caso.</p>
+            </div>
+        </header>
+
+        <main class="contenedor contenido-principal">
+            <section class="seccion-pruebas" aria-labelledby="titulo-resumen">
+                <h2 id="titulo-resumen">Resumen de la ejecución</h2>
+
+                <div class="resumen-pruebas">
+                    <div class="tarjeta-metrica">
+                        <span class="etiqueta-metrica">Casos registrados</span>
+                        <strong class="valor-metrica" data-resultado>186</strong>
+                    </div>
+
+                    <div class="tarjeta-metrica">
+                        <span class="etiqueta-metrica">Aprobados</span>
+                        <strong class="valor-metrica" data-resultado>186</strong>
+                    </div>
+
+                    <div class="tarjeta-metrica">
+                        <span class="etiqueta-metrica">Fallos y errores</span>
+                        <strong class="valor-metrica" data-resultado>0</strong>
+                    </div>
+
+                    <div class="tarjeta-metrica">
+                        <span class="etiqueta-metrica">Omitidos</span>
+                        <strong class="valor-metrica" data-resultado>0</strong>
+                    </div>
+                </div>
+
+                <p id="aviso-pendiente" class="aviso-pendiente" hidden>Los guiones indican resultados pendientes de incorporar desde los archivos XML.</p>
+            </section>
+
+            <section class="seccion-pruebas" aria-labelledby="titulo-reportes">
+                <h2 id="titulo-reportes">Reportes por suite</h2>
+
+                <div class="grilla-reportes">
+                    <article class="tarjeta-reporte">
+                        <span class="numero-reporte">01 / BACKEND</span>
+                        <h3 class="titulo-reporte">Microservicios Java</h3>
+                        <p class="tecnologias-reporte">JUnit 5 · Mockito · MockMvc · Maven Surefire</p>
+
+                        <dl class="detalle-reporte">
+                            <div class="fila-resultado">
+                                <dt>Casos registrados</dt>
+                                <dd data-resultado>66</dd>
+                            </div>
+                            <div class="fila-resultado">
+                                <dt>Aprobados</dt>
+                                <dd data-resultado>66</dd>
+                            </div>
+                            <div class="fila-resultado">
+                                <dt>Fallos y errores</dt>
+                                <dd data-resultado>0</dd>
+                            </div>
+                            <div class="fila-resultado">
+                                <dt>Omitidos</dt>
+                                <dd data-resultado>0</dd>
+                            </div>
+                        </dl>
+
+                        <a class="enlace-reporte" href="backend/surefire.html">Consultar reporte backend</a>
+                    </article>
+
+                    <article class="tarjeta-reporte">
+                        <span class="numero-reporte">02 / MOBILE JVM</span>
+                        <h3 class="titulo-reporte">Lógica y datos</h3>
+                        <p class="tecnologias-reporte">JUnit 5 · Kotest · MockK · MockWebServer · Coroutines Test</p>
+
+                        <dl class="detalle-reporte">
+                            <div class="fila-resultado">
+                                <dt>Casos registrados</dt>
+                                <dd data-resultado>60</dd>
+                            </div>
+                            <div class="fila-resultado">
+                                <dt>Aprobados</dt>
+                                <dd data-resultado>60</dd>
+                            </div>
+                            <div class="fila-resultado">
+                                <dt>Fallos y errores</dt>
+                                <dd data-resultado>0</dd>
+                            </div>
+                            <div class="fila-resultado">
+                                <dt>Omitidos</dt>
+                                <dd data-resultado>0</dd>
+                            </div>
+                        </dl>
+
+                        <a class="enlace-reporte" href="mobile-jvm/index.html">Consultar reporte JVM</a>
+                    </article>
+
+                    <article class="tarjeta-reporte">
+                        <span class="numero-reporte">03 / MOBILE UI</span>
+                        <h3 class="titulo-reporte">Interfaz instrumentada</h3>
+                        <p class="tecnologias-reporte">JUnit 4 · AndroidJUnitRunner · Compose UI Test · Espresso</p>
+
+                        <dl class="detalle-reporte">
+                            <div class="fila-resultado">
+                                <dt>Casos registrados</dt>
+                                <dd data-resultado>60</dd>
+                            </div>
+                            <div class="fila-resultado">
+                                <dt>Aprobados</dt>
+                                <dd data-resultado>60</dd>
+                            </div>
+                            <div class="fila-resultado">
+                                <dt>Fallos y errores</dt>
+                                <dd data-resultado>0</dd>
+                            </div>
+                            <div class="fila-resultado">
+                                <dt>Omitidos</dt>
+                                <dd data-resultado>0</dd>
+                            </div>
+                        </dl>
+
+                        <a class="enlace-reporte" href="mobile-compose/index.html">Consultar reporte Compose UI</a>
+                    </article>
+                </div>
+            </section>
+
+            <p class="nota-informativa">Resumen generado a partir de los resultados XML de la ejecución local. Los reportes HTML enlazados conservan el detalle original de Maven y Gradle. La aprobación de los casos no representa cobertura total del código ni certificación de producción.</p>
+        </main>
+
+        <footer class="pie-pagina">
+            <div class="contenedor">MasterMartiniApp · Documentación técnica · Control de calidad</div>
+        </footer>
+
+        <script>
+            const resultados = document.querySelectorAll('[data-resultado]');
+            const patronPendiente = /^@@[A-Z_]+@@$/;
+            let hayResultadosPendientes = false;
+
+            resultados.forEach((resultado) => {
+                if (patronPendiente.test(resultado.textContent.trim())) {
+                    resultado.textContent = '—';
+                    resultado.classList.add('valor-pendiente');
+                    resultado.setAttribute('aria-label', 'Resultado pendiente');
+                    hayResultadosPendientes = true;
+                }
+            });
+
+            document.getElementById('aviso-pendiente').hidden = !hayResultadosPendientes;
+        </script>
+    </body>
+</html>
